@@ -318,7 +318,13 @@
   .sheet .close{cursor:pointer; font-size:22px; color:var(--maroon); background:none; border:none;}
 
   .cart-line{display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px dashed #d9c48e;}
-  .cart-line .nm{font-size:14px; font-weight:600;}
+  .cart-line .nm{font-size:14px; font-weight:600; flex:1;}
+  .cart-line{gap:8px;}
+  .cart-qty{display:flex;align-items:center;border:1px solid #2e8b57;border-radius:8px;overflow:hidden;}
+  .cart-qty button{background:#fff;color:#2e8b57;border:none;width:28px;height:28px;font-size:18px;font-weight:700;cursor:pointer;}
+  .cart-qty span{min-width:22px;text-align:center;font-weight:700;font-size:14px;}
+  .cart-del{background:none;border:none;font-size:17px;cursor:pointer;padding:4px;}
+  .cart-clear{background:none;border:1px solid #e3c9c9;color:#b42318;border-radius:999px;padding:4px 12px;font-size:12.5px;font-weight:700;cursor:pointer;}
   .cart-line .pr{font-family:'JetBrains Mono',monospace; font-size:13px;}
   .bill-row{display:flex; justify-content:space-between; font-size:14px; padding:4px 0; font-family:'JetBrains Mono',monospace;}
   .bill-row.total{font-size:17px; font-weight:700; color:var(--maroon); border-top:2px dashed var(--gold); margin-top:8px; padding-top:10px;}
@@ -2416,7 +2422,8 @@ async function loadOrdersFromSheet(){
         ts: o.ts || Date.parse(o.time) || 0,
         token: o.token || '',
         riderKey: o.riderKey || '',
-        status: statusOverride[o.orderId] || String(o.status || 'Pending Confirmation').trim()
+        status: statusOverride[o.orderId] || String(o.status || 'Pending Confirmation').trim(),
+        _sheet: true
       }))];
       if(!ordersLoadedOnce){ lastOrderCount = ORDERS.length; ordersLoadedOnce = true; computeBestseller(); }
       refreshAdminOrders();
@@ -3115,15 +3122,30 @@ function openCart(){
   const items = cartItemsList();
   document.getElementById('cartEmpty').style.display = items.length? 'none':'block';
   document.getElementById('checkoutBtn').style.display = items.length? 'block':'none';
-  lines.innerHTML = items.map(i=>`
+  lines.innerHTML = (items.length ? `<div style="text-align:right;margin:-4px 0 4px;"><button class="cart-clear" onclick="clearCart()">🗑️ Clear cart</button></div>` : '') + items.map(i=>`
     <div class="cart-line">
-      <div class="nm">${i.name} × ${i.qty}</div>
-      <div class="pr">₹${i.price*i.qty}</div>
+      <div class="nm">${i.name}<div class="pr" style="font-weight:400;color:#8a7a63;">₹${i.price} each</div></div>
+      <div class="cart-qty">
+        <button onclick="cartStep('${i.key}',-1)" aria-label="Decrease">−</button><span>${i.qty}</span><button onclick="cartStep('${i.key}',1)" aria-label="Increase">+</button>
+      </div>
+      <div class="pr" style="min-width:56px;text-align:right;">₹${i.price*i.qty}</div>
+      <button class="cart-del" onclick="cartRemove('${i.key}')" aria-label="Remove item">🗑️</button>
     </div>`).join('') + renderCartCombo(items);
   renderBill('billBox');
   document.getElementById('cartOverlay').classList.add('show');
 }
 
+function cartStep(key, d){
+  if(d > 0) changeQty(key, 1);
+  else { cart[key] = (cart[key]||0) - 1; if(cart[key] <= 0) delete cart[key]; renderMenu(); updateCartBar(); }
+  if(!Object.keys(cart).length) useLoyalty = false;
+  openCart();
+}
+function cartRemove(key){ delete cart[key]; renderMenu(); updateCartBar(); openCart(); }
+function clearCart(){
+  if(!confirm('Remove all items from your cart?')) return;
+  cart = {}; useLoyalty = false; renderMenu(); updateCartBar(); openCart();
+}
 function renderCartCombo(items){
   if(!items.length) return '';
   const inCart = new Set(Object.keys(cart).map(k=>parseInt(k)));
@@ -3132,7 +3154,7 @@ function renderCartCombo(items){
   picks = picks.slice(0,2);
   if(!picks.length) return '';
   return `<div class="combo-suggest">
-    <div class="combo-title">😋 Iske saath try karein</div>
+    <div class="combo-title">😋 ${currentLang==='hg' ? 'Iske saath try karein' : (currentLang==='hi' ? 'इसके साथ आज़माएँ' : 'Goes well with your order')}</div>
     ${picks.map(m=>`
       <div class="combo-row">
         <span>${m.name} — ₹${m.price}</span>
@@ -3366,10 +3388,20 @@ function renderTrackSteps(stepIndex){
   const pct = (stepIndex / (TRACK_STATUSES.length-1)) * 100;
   document.getElementById('trackDonut').style.setProperty('--pct', pct.toFixed(1));
   let html = trackLabels().map((s,i)=>{
-    const cls = i<stepIndex ? 'done' : (i===stepIndex ? 'active':'');
-    const icon = i<stepIndex ? '✓' : (i+1);
+    const last = stepIndex >= TRACK_STATUSES.length-1;
+    const cls = (i<stepIndex || last) ? 'done' : (i===stepIndex ? 'active':'');
+    const icon = (i<stepIndex || last) ? '✓' : (i+1);
     return `<div class="track-step ${cls}"><div class="dot">${icon}</div><div class="lbl">${s}</div></div>`;
   }).join('');
+  const dt = document.querySelector('#trackScreen .donut-txt');
+  if(dt){
+    if(stepIndex >= TRACK_STATUSES.length-1){
+      if(trackTimer){ clearInterval(trackTimer); trackTimer = null; }
+      dt.innerHTML = `<b style="color:#1f8a4c;">✓</b><span>${trackIsPickup ? 'PICKED UP' : 'DELIVERED'}</span>`;
+    } else if(!document.getElementById('trackMins')){
+      dt.innerHTML = `<b id="trackMins">${CONFIG.deliveryEstimateMinutes}</b><span data-i18n="track_minleft">${t('track_minleft')}</span>`;
+    }
+  }
   if(stepIndex >= TRACK_STATUSES.length-1 && !trackRated){
     html += `<button class="rate-cta" onclick="openRating('${trackOrderId||''}')">⭐ How was the food? Rate us</button>`;
   }
@@ -3411,10 +3443,10 @@ function startTracking(order){
   trackTimer = setInterval(()=>{
     elapsed += 1;
     const minsLeft = Math.max(0, Math.ceil((totalSeconds-elapsed)/60));
-    document.getElementById('trackMins').textContent = minsLeft;
+    const tm = document.getElementById('trackMins'); if(tm) tm.textContent = minsLeft;
     if(elapsed>=totalSeconds) clearInterval(trackTimer);
   }, 1000);
-  document.getElementById('trackMins').textContent = CONFIG.deliveryEstimateMinutes;
+  { const dt = document.querySelector('#trackScreen .donut-txt'); if(dt) dt.innerHTML = `<b id="trackMins">${CONFIG.deliveryEstimateMinutes}</b><span data-i18n="track_minleft">${t('track_minleft')}</span>`; }
 
   // Asli status — pehle turant, phir har 30 second me Sheet se
   renderTrackSteps(0);
@@ -3776,6 +3808,8 @@ function openAdminPanel(){
   document.getElementById('storeScreen').style.display = 'none';
   document.getElementById('adminScreen').style.display = 'block';
   window._adminOpen = true;
+  setTimeout(()=>{ try{ showSoundUnlockHint(); }catch(e){} }, 800);
+  try{ loadOrdersFromSheet(); }catch(e){}
   try{ document.getElementById('bnwVerTag').textContent = 'App: ' + BNW_APP_VERSION; }catch(e){}
   renderAdminMenu();
   try{
@@ -4434,15 +4468,27 @@ try{
 let lastOrderCount = 0;
 // Refresh ke baad browser awaaz tabhi bajne deta hai jab user ek baar click/touch kare —
 // isliye pehli click par audio chupchap unlock kar lete hain
-document.addEventListener('click', function unlockAudioOnce(){
-  document.removeEventListener('click', unlockAudioOnce);
+['click','touchstart','keydown'].forEach(ev=>document.addEventListener(ev, function unlockAudioOnce(){
+  ['click','touchstart','keydown'].forEach(e2=>document.removeEventListener(e2, unlockAudioOnce));
+  const sb = document.getElementById('soundUnlockBar'); if(sb) sb.remove();
   if(!orderSoundOn) return;
   try{
     _audioCtx = _audioCtx || new (window.AudioContext||window.webkitAudioContext)();
     if(_audioCtx.state === 'suspended') _audioCtx.resume();
     if('speechSynthesis' in window){ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); }
   }catch(e){}
-}, {passive:true});
+}, {passive:true}));
+// Admin khulte hi: agar awaaz abhi "locked" hai to yaad dilao ki ek baar tap karein
+function showSoundUnlockHint(){
+  if(!orderSoundOn) return;
+  const locked = !_audioCtx || _audioCtx.state !== 'running';
+  if(!locked || document.getElementById('soundUnlockBar')) return;
+  const b = document.createElement('div'); b.id = 'soundUnlockBar'; b.className = 'notranslate';
+  b.textContent = '🔔 Order ki ghanti chalu karne ke liye yahan ek baar tap karein';
+  b.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:100000;background:#d97706;color:#fff;padding:12px 18px;border-radius:999px;font:700 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer;max-width:92%;text-align:center';
+  b.onclick = ()=>{ try{ _audioCtx = _audioCtx || new (window.AudioContext||window.webkitAudioContext)(); _audioCtx.resume(); playBeep(); }catch(e){} b.remove(); };
+  document.body.appendChild(b);
+}
 let _audioCtx = null;
 function playBeep(){
   try{
@@ -4594,10 +4640,10 @@ function stopRinging(){
   const bar = document.getElementById('newOrderBar'); if(bar) bar.remove();
 }
 function checkNewOrders(){
-  const ids = ORDERS.map(o=>String(o.orderId));
+  const ids = ORDERS.filter(o=>o._sheet).map(o=>String(o.orderId));   // sirf Sheet wale (isi phone se kiya test order bhi bajega)
   // Pehli baar Sheet se list aane tak sirf yaad rakho, ghanti nahi
   if(!ordersLoadedOnce || !window._ordersSeeded){ _seenOrderIds = new Set(ids); lastOrderCount = ORDERS.length; if(ordersLoadedOnce) window._ordersSeeded = true; return; }
-  const fresh = ORDERS.filter(o => !_seenOrderIds.has(String(o.orderId)) && !/Cancel/i.test(o.status||''));
+  const fresh = ORDERS.filter(o => o._sheet && !_seenOrderIds.has(String(o.orderId)) && !/Cancel/i.test(o.status||''));
   ids.forEach(id=>_seenOrderIds.add(id));
   lastOrderCount = ORDERS.length;
   // Sirf jab admin panel KHULA ho (customer ke phone par kabhi nahi)
@@ -5470,7 +5516,7 @@ pa:{ hero_tag:"ਜਿੱਥੇ ਮਿਠਾਸ ਮਿਲਦੀ ਹੈ ਤਿੱ�
 ur:{ hero_tag:"جہاں مٹھاس ملتی ہے تیکھے پن سے", veg_badge:"🌿 100% خالص ویجیٹیرین", hero_sub:"تازہ مومو، سیزلنگ ووک فوڈ، چیزی پیزا اور بہت کچھ — آن لائن آرڈر کریں، گرما گرم ڈیلیوری۔", mode_delivery:"ڈیلیوری", mode_pickup:"پک اپ", rider_cta:"ڈیلیوری رائیڈر بک کریں — نرخوں کا موازنہ کریں (Porter · Borzo)", share_app:"ایپ شیئر کریں", promo_title:"روزانہ کی ویلیو", promo_sub:"100% خالص ویجیٹیرین · آرڈر کرتے ہی تازہ بنتا ہے", search_ph:"🔍 ڈش تلاش کریں — مومو، پیزا، کولڈ ڈرنک…", items_added:"آئٹمز شامل ہوئے", view_cart:"کارٹ دیکھیں", foot_tag:"جہاں مٹھاس ملتی ہے تیکھے پن سے · 100% خالص ویجیٹیرین", join_rider:"ڈیلیوری پارٹنر بنیں", foot_home:"ہوم", foot_about:"ہمارے بارے میں", foot_contact:"رابطہ کریں", foot_privacy:"پرائیویسی پالیسی", foot_terms:"شرائط و ضوابط", foot_refund:"رقم کی واپسی اور منسوخی", foot_delivery:"ڈیلیوری پالیسی", foot_rider:"رائیڈر بک کریں", foot_scanpay:"اسکین اور ادائیگی", foot_rateus:"ریٹ کریں", foot_myorders:"میرے آرڈرز", foot_rights:"جملہ حقوق محفوظ ہیں۔", cart_title:"آپ کا کارٹ", cart_empty:"کارٹ خالی ہے۔ کچھ لذیذ شامل کریں!", proceed_checkout:"چیک آؤٹ کی طرف بڑھیں", delivery_details:"ڈیلیوری کی تفصیلات", label_fullname:"پورا نام", ph_fullname:"مثلاً روہت شرما", label_phone:"فون نمبر", ph_phone:"10 ہندسوں کا موبائل نمبر", label_address:"ڈیلیوری کا پتہ", ph_address:"مکان نمبر، گلی، لینڈ مارک، علاقہ", label_notes:"آرڈر نوٹس (اختیاری)", ph_notes:"مثلاً کم تیکھا، پیاز کے بغیر", ph_coupon:"🎟️ کوپن کوڈ (مثلاً WELCOME50)", apply_btn:"لاگو کریں", place_order:"آرڈر کریں اور ادائیگی کریں", scan_pay:"اسکین اور ادائیگی", scan_hint:"کسی بھی UPI ایپ (GPay / PhonePe / Paytm) سے یہ QR اسکین کریں", pay_now:"ابھی ادائیگی کریں — اپنا UPI ایپ کھولیں", pay_now_hint:"موبائل پر ٹیپ کرتے ہی PhonePe / Paytm / GPay کھل جائے گا، رقم پہلے سے بھری ہوگی۔ لیپ ٹاپ پر اوپر والا QR اسکین کریں۔", ive_paid:"I've paid ✅ — enter the UTR to confirm my order", track_title:"آرڈر ٹریک کریں", track_minleft:"منٹ باقی", track_call:"ریستوران کو کال کریں", track_whatsapp:"WhatsApp پر چیٹ کریں", track_back:"مینو پر واپس جائیں", rate_title:"Bake 'N' Wok کو ریٹ کریں", rate_comment_ph:"کھانا کیسا لگا؟ (اختیاری)", rate_google:"براہ کرم Google پر بھی جائزہ دیں — اس سے ہمیں بہت مدد ملے گی 🙏", rate_submit:"جمع کرائیں ✓", variant_done:"ہو گیا ✓", zara_nudge:"👋 کوئی مدد چاہیے؟ میں زارا ہوں — میں ڈش تجویز کرتی ہوں اور کارٹ میں بھی شامل کر دیتی ہوں!", zara_ask:"زارا سے پوچھیں", zara_sub:"Bake 'N' Wok اسسٹنٹ", zara_input_ph:"ٹائپ کریں یا 🎤 دبا کر بولیں…", add_btn:"شامل کریں", half:"ہاف", full:"فل", out_of_stock:"اسٹاک ختم", no_results:"کے لیے کوئی ڈش نہیں ملی۔ دوسرا نام آزمائیں۔ 🍽️", add_to_cart:"کارٹ میں شامل کریں", subtotal:"سب ٹوٹل", coupon:"کوپن", happy_hours:"ہیپی آورز", loyalty_points:"لائلٹی پوائنٹس", delivery_charge:"ڈیلیوری چارج", pickup_nocharge:"پک اپ (کوئی ڈیلیوری چارج نہیں)", to_pay:"ادا کرنا ہے" }
 };
 
-const BNW_APP_VERSION = 'v18JUL-B';   // <- yeh admin me dikhega; isse pata chalega naya code chal raha hai ya purana
+const BNW_APP_VERSION = 'v29NOV-A';   // <- yeh admin me dikhega; isse pata chalega naya code chal raha hai ya purana
 let _recentlyChanged = {};   // { settingKey: timestamp } — abhi-abhi maine jo badla (sync override na kare)
 let currentLang = localStorage.getItem('bnw_lang') || 'en';
 if(!localStorage.getItem('bnw_lang')) currentLang = 'en';  // default hamesha English
