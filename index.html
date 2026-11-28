@@ -736,6 +736,18 @@
   .myord-amt{margin-left:auto; font-weight:700; color:var(--maroon);}
   .myord-time{font-size:12px; color:#8a7a63; margin:3px 0;}
   .myord-items{font-size:13.5px; margin-bottom:6px;}
+  .loyal-card{background:linear-gradient(135deg,#fff4dc,#ffe7c2);border:1px solid #f3d29a;border-radius:14px;padding:12px 14px;margin-bottom:6px;color:#4a3320;}
+  .loyal-bar{height:8px;background:#fff;border-radius:999px;margin:8px 0;overflow:hidden;}
+  .loyal-bar div{height:100%;background:#e08a1e;border-radius:999px;}
+  .myord-head{font-weight:800;font-size:13px;color:#6b5a4a;margin:14px 2px 8px;}
+  .myord-live{border-color:#2563ab;box-shadow:0 2px 10px rgba(37,99,171,.12);}
+  .myord-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;}
+  .myord-tag{color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;}
+  .myord-btn{background:#f4eee6;color:#3b2a1f;border:none;border-radius:12px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer;}
+  .myord-again{background:#16a34a;color:#fff;}
+  .receipt-box{background:#fff;color:#222;border-radius:16px;padding:18px;width:100%;max-width:380px;max-height:90vh;overflow:auto;font-size:14px;}
+  .receipt-box .rc-row{display:flex;justify-content:space-between;gap:10px;margin:5px 0;}
+  .receipt-box hr{border:none;border-top:1px dashed #ccc;margin:10px 0;}
   .myord-track{background:#2563ab; color:#fff; border:none; border-radius:12px; padding:6px 14px; font-size:12.5px; font-weight:700; cursor:pointer;}
   .loyal-box{display:flex; align-items:center; gap:8px; background:#f5efff; border:1px solid #d8c6f5; color:#5f259f; border-radius:12px; padding:10px 13px; font-size:13.5px; margin-bottom:8px; flex-wrap:wrap;}
   .happy-banner{max-width:720px; margin:10px auto 0; padding:11px 15px; background:linear-gradient(135deg,#c0392b,#e67e22); color:#fff; border-radius:13px; font-size:14px; text-align:center; animation:happypulse 2s infinite;}
@@ -2407,10 +2419,11 @@ async function loadMyOrders(){
       ORDERS = [...local, ...data.orders.map(o=>({
         orderId: o.orderId, name: '', phone: ph, addr: '', items: o.items, total: o.total,
         subtotal: o.total, delivery: 0, mode: o.mode, time: o.time,
-        ts: o.ts || Date.parse(o.time) || 0, token: o.token || '',
+        ts: o.ts || Date.parse(o.time) || 0, token: o.token || '', paymentId: o.paymentId || '',
         status: String(o.status || 'Pending Confirmation').trim()
       }))];
       renderTrackBanner();
+      const mo = document.getElementById('myOrdersOverlay'); if(mo && mo.classList.contains('show')) renderMyOrders();
     }
   }catch(e){}
 }
@@ -3416,32 +3429,157 @@ function trackOrderById(orderId){
   document.getElementById('myOrdersOverlay').classList.remove('show');
   startTracking(o);
 }
-function openMyOrders(){
+/* ---------- MY ORDERS: history, Order Again, receipt ---------- */
+// "Veg Momos (Half) x2, Coke x1 [Coupon: X -₹50]" → [{name, base, half, qty, coupon}]
+function parseOrderItems(o){
+  if(Array.isArray(o.items)) return o.items.map(i=>{
+    const half = String(i.key||'').endsWith('_h') || /\(Half\)$/.test(i.name||'');
+    return { name:i.name, base:String(i.name||'').replace(/\s*\((Half|Full)\)$/,''), half, qty:i.qty, id:i.id };
+  });
+  let txt = String(o.items||'');
+  txt = txt.replace(/\s*\[Coupon:[^\]]*\]\s*$/,'');
+  return txt.split(/,\s*(?=[^,]+ x\d+(?:,|$))/).map(part=>{
+    const m = part.trim().match(/^(.*?)\s+x(\d+)$/);
+    if(!m) return null;
+    const name = m[1].trim();
+    return { name, base:name.replace(/\s*\((Half|Full)\)$/,''), half:/\(Half\)$/.test(name), qty:parseInt(m[2])||1 };
+  }).filter(Boolean);
+}
+function orderCoupon(o){
+  const m = String(o.items||'').match(/\[Coupon:\s*([^\]]*?)\s*-₹(\d+)\]/);
+  return m ? {code:m[1], amt:parseInt(m[2])} : null;
+}
+function menuItemFor(it){
+  if(it.id) { const x = MENU.find(m=>m.id==it.id); if(x) return x; }
+  const n = it.base.toLowerCase();
+  return MENU.find(m=>m.name.toLowerCase()===n) || null;
+}
+function orderAgain(orderId){
+  const o = ORDERS.find(x=>String(x.orderId)===String(orderId)); if(!o) return;
+  if(!CONFIG.shopOpen){ alert("We're closed right now. Please try again when we're open. 🙏"); return; }
+  const added = [], missing = [];
+  parseOrderItems(o).forEach(it=>{
+    const m = menuItemFor(it);
+    if(!m || !m.stock){ missing.push(it.name); return; }
+    const half = it.half && m.priceHalf;
+    changeQty(half ? m.id+'_h' : m.id, it.qty);
+    added.push(it.name);
+  });
+  document.getElementById('myOrdersOverlay').classList.remove('show');
+  if(!added.length){ alert("Sorry, the items from this order aren't available right now. 🙏"); return; }
+  if(missing.length) alert("Added to your cart. Not available right now: " + missing.join(', '));
+  openCart();
+}
+function orderStepLabel(o){
+  const pick = String(o.mode||'').toLowerCase().includes('pick');
+  const st = String(o.status||'');
+  if(/cancel/i.test(st)) return {txt:'Cancelled', col:'#9ca3af'};
+  const step = trackStepFor(st);
+  if(step===0 && !(/verified/i.test(st) && !/not verified/i.test(st))) return {txt:'Awaiting confirmation', col:'#d97706'};
+  const L = pick ? ['Payment confirmed','Confirmed','Preparing','Ready for pickup','Picked up'] : ['Payment confirmed','Confirmed','Preparing','Out for delivery','Delivered'];
+  const C = ['#2563ab','#2563ab','#ea7a1a','#7c3aed','#16a34a'];
+  return {txt:L[step], col:C[step]};
+}
+function niceTime(t){
+  if(/^\d{4}-\d\d-\d\dT/.test(String(t||''))){ try{ return new Date(t).toLocaleString('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}); }catch(e){} }
+  return t||'';
+}
+function myOrderCard(o, active){
+  const its = parseOrderItems(o);
+  const itemsTxt = its.length ? its.map(i=>`${i.name} × ${i.qty}`).join(', ') : String(o.items||'');
+  const lab = orderStepLabel(o);
+  return `<div class="myord-card${active?' myord-live':''}">
+    <div class="myord-top"><b>#${o.orderId}</b> ${CONFIG.tokenEnabled && o.token ? `<span class="token-pill">🎫 #${o.token}</span>`:''} <span class="myord-amt">₹${o.total}</span></div>
+    <div class="myord-time">${esc(niceTime(o.time))} · ${String(o.mode).toLowerCase().includes('pick')?'🏪 Pickup':'🛵 Delivery'}</div>
+    <div class="myord-items">${esc(itemsTxt)}</div>
+    <div class="myord-actions">
+      <span class="myord-tag" style="background:${lab.col};">${lab.txt}</span>
+      ${active ? `<button class="myord-track" onclick="trackOrderById('${o.orderId}')">📍 Track</button>` : ''}
+      <button class="myord-btn" onclick="showReceipt('${o.orderId}')">🧾 Receipt</button>
+      <button class="myord-btn myord-again" onclick="orderAgain('${o.orderId}')">🔁 Order again</button>
+    </div>
+  </div>`;
+}
+function renderMyOrders(){
   const ph = savedPhone();
   const body = document.getElementById('myOrdersBody');
-  if(!ph){
-    body.innerHTML = `<p>No orders from this device yet. Your first order will show up here! 🍽️</p>`;
-  } else {
-    const p10 = String(ph).replace(/\D/g,'').slice(-10);
-    const mine = ORDERS.filter(o => String(o.phone).replace(/\D/g,'').slice(-10)===p10);
-    if(!mine.length){
-      body.innerHTML = `<p>No orders found for ${esc(ph)}. Place an order and it will show up here! 🍽️</p>`;
-    } else {
-      body.innerHTML = mine.map(o=>{
-        const itemsTxt = Array.isArray(o.items) ? o.items.map(i=>`${i.name} x${i.qty}`).join(', ') : (o.items||'');
-        return `<div class="myord-card">
-          <div class="myord-top"><b>#${o.orderId}</b> ${CONFIG.tokenEnabled && o.token ? `<span class="token-pill">🎫 #${o.token}</span>`:''} <span class="myord-amt">₹${o.total}</span></div>
-          <div class="myord-time">${o.time||''} · ${o.mode==='delivery'?'🛵 Delivery':'🏪 Pickup'}</div>
-          <div class="myord-items">${esc(itemsTxt)}</div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="ostatus" style="background:${statusColor(o.status)};margin-top:0;">${esc(o.status)}</span>
-            ${o.status!=='Delivered' ? `<button class="myord-track" onclick="trackOrderById('${o.orderId}')">📍 Track</button>` : ''}
-          </div>
-        </div>`;
-      }).join('');
-    }
-  }
+  if(!ph){ body.innerHTML = `<p>No orders from this device yet. Your first order will show up here! 🍽️</p>`; return; }
+  const p10 = String(ph).replace(/\D/g,'').slice(-10);
+  const mine = ORDERS.filter(o => String(o.phone).replace(/\D/g,'').slice(-10)===p10)
+    .sort((a,b)=>(b.ts||0)-(a.ts||0));
+  if(!mine.length){ body.innerHTML = `<p>No orders yet. Place an order and it will show up here! 🍽️</p>`; return; }
+  const live = mine.filter(o => trackStepFor(o.status) < 4 && !/cancel/i.test(o.status||''));
+  const past = mine.filter(o => !live.includes(o));
+  const pts = _serverPoints || 0, need = Math.max(0, LOYALTY.redeemAt - pts);
+  const pct = Math.min(100, Math.round(pts / LOYALTY.redeemAt * 100));
+  let html = `<div class="loyal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;"><b>💎 Your points: ${pts}</b><span style="font-size:12px;">${LOYALTY.redeemAt} points = ₹${LOYALTY.redeemValue} off</span></div>
+    <div class="loyal-bar"><div style="width:${pct}%"></div></div>
+    <div style="font-size:12.5px;">${need===0 ? `🎉 You can get ₹${LOYALTY.redeemValue} off on your next order — just tick it at checkout!` : `Just ${need} more points to get ₹${LOYALTY.redeemValue} off. You earn ${LOYALTY.earnPer100} points for every ₹100 you spend.`}</div>
+  </div>`;
+  if(live.length) html += `<div class="myord-head">Active orders</div>` + live.map(o=>myOrderCard(o,true)).join('');
+  if(past.length) html += `<div class="myord-head">Past orders</div>` + past.map(o=>myOrderCard(o,false)).join('');
+  body.innerHTML = html;
+}
+function openMyOrders(){
+  renderMyOrders();
+  try{ refreshPoints().then(()=>{ const mo=document.getElementById('myOrdersOverlay'); if(mo&&mo.classList.contains('show')) renderMyOrders(); }); }catch(e){}
   document.getElementById('myOrdersOverlay').classList.add('show');
+  try{ if(!adminToken()) loadMyOrders(); }catch(e){}
+}
+function receiptText(o){
+  const its = parseOrderItems(o), cp = orderCoupon(o);
+  let lines = [`${CONFIG.restaurantName} — Order Receipt`, `Order #${o.orderId}${o.token?`  ·  Token #${o.token}`:''}`, `${niceTime(o.time)}  ·  ${String(o.mode).toLowerCase().includes('pick')?'Pickup':'Delivery'}`, '', 'Items:'];
+  its.forEach(i=>lines.push(`• ${i.name} × ${i.qty}`));
+  if(cp) lines.push('', `Coupon ${cp.code}: −₹${cp.amt}`);
+  lines.push('', `Total paid: ₹${o.total}`);
+  if(o.paymentId) lines.push(`Payment ID: ${o.paymentId}`);
+  lines.push(`Status: ${orderStepLabel(o).txt}`, '', 'Thank you for ordering! 🙏');
+  return lines.join('\n');
+}
+function showReceipt(orderId){
+  const o = ORDERS.find(x=>String(x.orderId)===String(orderId)); if(!o) return;
+  const its = parseOrderItems(o), cp = orderCoupon(o);
+  let ov = document.getElementById('receiptOverlay');
+  if(!ov){
+    ov = document.createElement('div'); ov.id = 'receiptOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.onclick = e=>{ if(e.target===ov) ov.remove(); };
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML = `<div class="receipt-box" id="receiptBox">
+    <div style="text-align:center;font-weight:800;font-size:18px;">${esc(CONFIG.restaurantName)}</div>
+    <div style="text-align:center;font-size:12px;color:#777;margin-bottom:10px;">Order receipt</div>
+    <div class="rc-row"><span>Order</span><b>#${o.orderId}</b></div>
+    ${o.token?`<div class="rc-row"><span>Token</span><b>#${o.token}</b></div>`:''}
+    <div class="rc-row"><span>Date</span><span>${esc(niceTime(o.time))}</span></div>
+    <div class="rc-row"><span>Type</span><span>${String(o.mode).toLowerCase().includes('pick')?'Pickup':'Delivery'}</span></div>
+    <hr>
+    ${its.map(i=>`<div class="rc-row"><span>${esc(i.name)}</span><span>× ${i.qty}</span></div>`).join('')}
+    ${cp?`<div class="rc-row"><span>Coupon ${esc(cp.code)}</span><span>−₹${cp.amt}</span></div>`:''}
+    <hr>
+    <div class="rc-row" style="font-size:16px;"><b>Total paid</b><b>₹${o.total}</b></div>
+    ${o.paymentId?`<div class="rc-row" style="font-size:12px;"><span>Payment ID</span><span>${esc(o.paymentId)}</span></div>`:''}
+    <div class="rc-row" style="font-size:12px;"><span>Status</span><span>${orderStepLabel(o).txt}</span></div>
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      <button class="myord-btn" style="flex:1" onclick="shareReceipt('${o.orderId}')">📤 Share</button>
+      <button class="myord-btn" style="flex:1" onclick="printReceipt()">⬇️ Download / Print</button>
+      <button class="myord-btn" style="flex:1" onclick="document.getElementById('receiptOverlay').remove()">Close</button>
+    </div>
+  </div>`;
+}
+function shareReceipt(orderId){
+  const o = ORDERS.find(x=>String(x.orderId)===String(orderId)); if(!o) return;
+  const txt = receiptText(o);
+  if(navigator.share) navigator.share({title:'Order #'+o.orderId, text:txt}).catch(()=>{});
+  else window.open('https://wa.me/?text='+encodeURIComponent(txt), '_blank');
+}
+function printReceipt(){
+  const box = document.getElementById('receiptBox'); if(!box) return;
+  const w = window.open('', '_blank');
+  if(!w){ window.print(); return; }
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Receipt</title><style>body{font-family:system-ui,sans-serif;max-width:380px;margin:20px auto;padding:0 12px}.rc-row{display:flex;justify-content:space-between;gap:10px;margin:5px 0}button{display:none}</style></head><body>'+box.innerHTML+'<script>setTimeout(()=>print(),300)<\/script></body></html>');
+  w.document.close();
 }
 
 /* ---------- RATINGS & FEEDBACK ⭐ ---------- */
