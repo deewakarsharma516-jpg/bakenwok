@@ -1320,6 +1320,17 @@
         <p style="font-size:11px;color:#8a7a63;margin-top:6px;">Password Google Sheet me surakshit rehta hai — code me kahin nahi.</p>
       </div>
       <div class="admin-card">
+        <label>Loyalty Points 💎</label>
+        <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+          <div style="flex:1;min-width:90px;"><div style="font-size:11px;color:#8a7a63;">₹100 par kitne points</div><input id="lyEarn" type="number" min="0" max="100" style="width:100%;box-sizing:border-box;"></div>
+          <div style="flex:1;min-width:90px;"><div style="font-size:11px;color:#8a7a63;">Kitne points par chhoot</div><input id="lyAt" type="number" min="1" style="width:100%;box-sizing:border-box;"></div>
+          <div style="flex:1;min-width:90px;"><div style="font-size:11px;color:#8a7a63;">Kitne ₹ ki chhoot</div><input id="lyVal" type="number" min="0" style="width:100%;box-sizing:border-box;"></div>
+        </div>
+        <button class="small-btn" style="width:100%;padding:10px;background:var(--teal);color:#fff;" onclick="saveLoyalty()">💾 Save</button>
+        <p id="lyHint" style="font-size:11px;color:#8a7a63;margin-top:6px;"></p>
+        <p style="font-size:11px;color:#8a7a63;margin-top:2px;">Points band karne ke liye "₹100 par kitne points" me 0 daalein. Naya rate customers ke purane orders par bhi lagta hai (points dobara gine jaate hain).</p>
+      </div>
+      <div class="admin-card">
         <label>Happy Hours / Time Offer ⏰</label>
         <div style="display:flex; gap:8px; margin-bottom:8px;">
           <button class="small-btn" id="btnHappyOn" style="flex:1;padding:10px;background:#ecd9ad;color:var(--maroon);" onclick="setHappy(true)">⏰ On</button>
@@ -2051,6 +2062,13 @@ function applySharedConfig(st){
       if(st.welcome.title) CONFIG.welcomeTitle = String(st.welcome.title);
       if(st.welcome.text) CONFIG.welcomeText = String(st.welcome.text);
       if(st.welcome.coupon != null) CONFIG.welcomeCoupon = String(st.welcome.coupon);
+    }
+    if(st.loyalty && typeof st.loyalty === 'object'){
+      const L = st.loyalty;
+      if(isFinite(Number(L.earnPer100))) LOYALTY.earnPer100 = Number(L.earnPer100);
+      if(Number(L.redeemAt) >= 1) LOYALTY.redeemAt = Number(L.redeemAt);
+      if(isFinite(Number(L.redeemValue))) LOYALTY.redeemValue = Number(L.redeemValue);
+      fillLoyaltyAdmin();
     }
     if(st.happy && typeof st.happy === 'object'){
       if(Number(st.happy.percent) > 0) HAPPY.percent = Number(st.happy.percent);
@@ -2936,7 +2954,8 @@ function addCoupon(){
 
 /* Ek hi jagah bill ka hisaab — cart, checkout, order sab isi se */
 /* ---------- LOYALTY POINTS 💎 (har ₹100 = 10 pts, 100 pts = ₹50 off) ---------- */
-const LOYALTY = { earnPer100: 10, redeemAt: 100, redeemValue: 50 };
+const LOYALTY = { earnPer100: 10, redeemAt: 100, redeemValue: 50 };  // Admin se badalta hai (Sheet → loyalty)
+function loyaltyOn(){ return LOYALTY.earnPer100 > 0 && LOYALTY.redeemValue > 0; }
 let useLoyalty = false;
 function loyaltyKey(phone){ return 'bnw_pts_' + String(phone||'').replace(/\D/g,''); }
 /* Points ab Sheet ke asli orders se (server) — phone me badalne se kuch nahi hota */
@@ -2953,7 +2972,7 @@ async function refreshPoints(){
   try{ renderLoyaltyBox(); renderBill('billBox2', true); }catch(e){}
 }
 function loyaltyDiscount(){
-  if(!useLoyalty) return 0;
+  if(!useLoyalty || !loyaltyOn()) return 0;
   const ph = savedPhone();
   return (ph && getPoints(ph) >= LOYALTY.redeemAt) ? LOYALTY.redeemValue : 0;
 }
@@ -2963,7 +2982,7 @@ function renderLoyaltyBox(){
   if(!el) return;
   const ph = savedPhone();
   const pts = ph ? getPoints(ph) : 0;
-  if(!ph || pts <= 0){ el.innerHTML=''; useLoyalty=false; return; }
+  if(!ph || pts <= 0 || !loyaltyOn()){ el.innerHTML=''; useLoyalty=false; return; }
   const can = pts >= LOYALTY.redeemAt;
   el.innerHTML = `<div class="loyal-box">💎 Your points: <b>${pts}</b>
     ${can ? `<label style="margin-left:auto;display:flex;align-items:center;gap:6px;cursor:pointer;">
@@ -2998,6 +3017,29 @@ async function setHappy(on, skipSave){
   if(y&&n){ y.style.background=on?'var(--teal)':'#ecd9ad'; y.style.color=on?'#fff':'var(--maroon)';
     n.style.background=on?'#ecd9ad':'var(--nonveg)'; n.style.color=on?'var(--maroon)':'#fff'; }
   renderHappyBanner();
+}
+function fillLoyaltyAdmin(){
+  const a = document.getElementById('lyEarn'), b = document.getElementById('lyAt'), c = document.getElementById('lyVal');
+  if(!a) return;
+  if(document.activeElement !== a) a.value = LOYALTY.earnPer100;
+  if(document.activeElement !== b) b.value = LOYALTY.redeemAt;
+  if(document.activeElement !== c) c.value = LOYALTY.redeemValue;
+  const pct = LOYALTY.earnPer100 > 0 ? (LOYALTY.redeemValue / LOYALTY.redeemAt * LOYALTY.earnPer100) : 0;
+  const need = LOYALTY.earnPer100 > 0 ? Math.ceil(LOYALTY.redeemAt / LOYALTY.earnPer100) * 100 : 0;
+  const h = document.getElementById('lyHint');
+  if(h) h.textContent = loyaltyOn()
+    ? `Abhi: har ₹100 par ${LOYALTY.earnPer100} points · ${LOYALTY.redeemAt} points = ₹${LOYALTY.redeemValue} off. Customer ko kul ₹${need} ke order par ₹${LOYALTY.redeemValue} chhoot milegi (lagbhag ${pct.toFixed(1)}%).`
+    : 'Loyalty points abhi BAND hain (customer ko points nahi dikhenge).';
+}
+function saveLoyalty(){
+  const e = parseInt(document.getElementById('lyEarn').value), at = parseInt(document.getElementById('lyAt').value), v = parseInt(document.getElementById('lyVal').value);
+  if(!(e >= 0 && e <= 100)) return alert('₹100 par points 0 se 100 ke beech rakhein (0 = band).');
+  if(!(at >= 1)) return alert('Kitne points par chhoot — kam se kam 1 rakhein.');
+  if(!(v >= 0 && v <= 10000)) return alert('Chhoot ₹0 se ₹10000 ke beech rakhein.');
+  LOYALTY.earnPer100 = e; LOYALTY.redeemAt = at; LOYALTY.redeemValue = v;
+  fillLoyaltyAdmin();
+  saveSharedJson('loyalty', {earnPer100:e, redeemAt:at, redeemValue:v}).then(ok=>
+    alert(ok ? 'Loyalty points ka rate save ho gaya! ✅ Sab customers par turant lagega.' : 'Save NAHI hua ⚠️ — internet check karke dobara try karein.'));
 }
 function saveHappy(){
   HAPPY.percent = parseInt(document.getElementById('hhPct').value)||HAPPY.percent;
@@ -3512,7 +3554,7 @@ function renderMyOrders(){
   const past = mine.filter(o => !live.includes(o));
   const pts = _serverPoints || 0, need = Math.max(0, LOYALTY.redeemAt - pts);
   const pct = Math.min(100, Math.round(pts / LOYALTY.redeemAt * 100));
-  let html = `<div class="loyal-card">
+  let html = !loyaltyOn() ? '' : `<div class="loyal-card">
     <div style="display:flex;justify-content:space-between;align-items:center;"><b>💎 Your points: ${pts}</b><span style="font-size:12px;">${LOYALTY.redeemAt} points = ₹${LOYALTY.redeemValue} off</span></div>
     <div class="loyal-bar"><div style="width:${pct}%"></div></div>
     <div style="font-size:12.5px;">${need===0 ? `🎉 You can get ₹${LOYALTY.redeemValue} off on your next order — just tick it at checkout!` : `Just ${need} more points to get ₹${LOYALTY.redeemValue} off. You earn ${LOYALTY.earnPer100} points for every ₹100 you spend.`}</div>
@@ -4565,6 +4607,7 @@ function checkNewOrders(){
 }
 // Page load par saved sound setting button par bhi dikhao (bina beep/awaaz ke)
 setTimeout(()=>{ try{ setOrderSound(orderSoundOn, true); }catch(e){} }, 300);
+setTimeout(()=>{ try{ fillLoyaltyAdmin(); }catch(e){} }, 400);
 setTimeout(()=>{ try{ const b=document.getElementById('zaraVoiceBtn'); if(b) b.textContent = zaraVoiceOn ? '🔊' : '🔇'; }catch(e){} }, 300);
 
 /* ============================================================
