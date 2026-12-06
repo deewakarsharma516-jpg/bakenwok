@@ -176,9 +176,10 @@ async function showRegister(code){
     <h3>Your bike</h3>
     <input id="r_bike" placeholder="Bike model (e.g. Splendor 2019) *">
     <input id="r_vnum" placeholder="Vehicle number (e.g. HR51AB1234) *" style="text-transform:uppercase">
-    <h3>Bank details (for your weekly payment)</h3>
+    <h3>Payment details</h3>
     <input id="r_bank" placeholder="Account holder name">
-    <input id="r_acc" inputmode="numeric" placeholder="Account number or UPI ID">
+    <input id="r_upi" placeholder="UPI ID for payments * (e.g. 98xxxxxxxx@ybl)" autocapitalize="off">
+    <input id="r_acc" inputmode="numeric" placeholder="Bank account number (optional)">
     <input id="r_ifsc" placeholder="IFSC code" style="text-transform:uppercase">
     <h3>Documents</h3>
     ${DOCS.map(([k,l,req])=>`<div class="doc"><div class="dl">${l}${req?' <b style="color:var(--red)">*</b>':''}</div>
@@ -205,11 +206,12 @@ async function sendReg(){
   const g = id => (document.getElementById(id).value||'').trim();
   const m = document.getElementById('r_msg'), bad = t => { m.textContent = t; m.style.color = 'var(--red)'; };
   const d = { name:g('r_name'), phone:g('r_phone').replace(/\D/g,''), dob:g('r_dob'), city:g('r_city'), address:g('r_addr'),
-    bike:g('r_bike'), vehicleNo:g('r_vnum').toUpperCase(), bankName:g('r_bank'), account:g('r_acc'), ifsc:g('r_ifsc').toUpperCase() };
+    bike:g('r_bike'), vehicleNo:g('r_vnum').toUpperCase(), bankName:g('r_bank'), account:g('r_acc'), ifsc:g('r_ifsc').toUpperCase(), upi:g('r_upi') };
   if(!d.name || d.phone.length !== 10 || !d.dob || !d.address) return bad('Please enter your name, a 10-digit mobile number, date of birth and address.');
   const age = (Date.now() - new Date(d.dob).getTime()) / (365.25*86400000);
   if(!(age >= 18)) return bad('You must be 18 or older to register.');
   if(!d.bike || !d.vehicleNo) return bad('Please enter your bike model and vehicle number.');
+  if(!/^[\w.\-]{2,60}@[a-zA-Z]{2,40}$/.test(d.upi)) return bad('Please enter a valid UPI ID (e.g. 9876543210@ybl) so we can pay you.');
   const miss = DOCS.filter(([k,,req])=>req && !regDocs[k]).map(x=>x[1]);
   if(miss.length) return bad('Please upload: ' + miss.join(', ') + '.');
   if(!document.getElementById('r_ok').checked) return bad('Please tick the declaration.');
@@ -288,7 +290,8 @@ function render(){
         <button class="btn g" onclick="act('riderAccept','${esc(o.orderId)}')">Accept order</button></div>`).join('');
   } else {
     body += `<div class="stats" style="margin-top:6px;">
-      <div class="stat big"><span>Pending payment</span><b>₹${s.unpaidEarn||0}</b><span>${pl(s.unpaid||0,'deliver')} · paid weekly</span></div>
+      <div class="stat big"><span>Ready for payment</span><b>₹${s.dueEarn||0}</b><span>${pl(s.due||0,'deliver')}</span></div>
+      ${(s.unpaidEarn||0) > (s.dueEarn||0) ? `<div class="stat" style="grid-column:1/-1"><span>Coming soon</span><b>₹${(s.unpaidEarn||0)-(s.dueEarn||0)}</b><span>Recent deliveries are paid ${ME.delayDays ? ME.delayDays + (ME.delayDays==1?' day':' days') + ' after delivery' : 'the same day'}</span></div>` : ''}
       <div class="stat"><span>Today</span><b>₹${s.todayEarn||0}</b><span>${pl(s.today||0,'deliver')}</span></div>
       <div class="stat"><span>Last 7 days</span><b>₹${s.weekEarn||0}</b><span>${pl(s.week||0,'deliver')}</span></div></div>
       <p class="muted" style="margin:10px 2px;">You earn ₹${esc(ME.fee)} for every delivery.</p>

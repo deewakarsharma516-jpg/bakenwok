@@ -1396,14 +1396,24 @@
       </div>
       <div class="admin-card">
         <label>💰 Rider Payment (hisaab)</label>
-        <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
-          <span style="font-size:13px;">Har delivery ka ₹</span>
-          <input id="riderFeeIn" type="number" min="0" style="width:80px;">
+        <div style="background:#f3fbf7;border:1px solid #cfe9dd;border-radius:12px;padding:10px;margin-bottom:10px;font-size:13px;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+            <span>Har delivery ka rider ko ₹</span>
+            <input id="riderFeeIn" type="number" min="0" max="1000" style="width:80px;">
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+            <span>Din ka kaam ka payment</span>
+            <select id="riderDelayIn" style="padding:6px;border-radius:8px;">
+              <option value="0">usi din</option><option value="1">1 din baad</option><option value="2">2 din baad</option>
+              <option value="3">3 din baad</option><option value="7">7 din baad (hafte me)</option>
+            </select>
+          </div>
           <button class="small-btn" style="padding:7px 12px;background:var(--teal);color:#fff;border-radius:10px;" onclick="saveRiderFee()">💾 Save</button>
+          <div style="font-size:11px;color:#8a7a63;margin-top:4px;">Naya rate sirf nayi deliveries par lagega.</div>
         </div>
         <div id="payoutList" style="font-size:13px;"></div>
         <button class="small-btn" style="margin-top:6px;padding:8px 12px;background:var(--maroon);color:#fff;border-radius:10px;" onclick="renderPayouts()">🔄 Refresh</button>
-        <p style="font-size:11px;color:#8a7a63;margin-top:6px;">Har Monday rider ko UPI/bank se pending rakam bhejein, phir "✅ Paid" dabayein — record Sheet ke "Payouts" tab me save hota hai aur rider ko apne app me dikhta hai.</p>
+        <p style="font-size:11px;color:#8a7a63;margin-top:6px;">"💸 Pay" dabate hi phone par PhonePe / Paytm / GPay khulega, rakam aur rider ka UPI pehle se bhara hoga. Payment hone ke baad "✅ Paid" dabayein — record Sheet ke "Payouts" tab me aur rider ke app me aa jaata hai.</p>
       </div>
       <div class="admin-card">
         <label>💰 Payments — UPI/UTR Check</label>
@@ -1946,37 +1956,57 @@ async function riderRemoveAdmin(k, reject){
   renderRidersDuty(); renderPayouts();
 }
 let _payCache = [];
+function upiLink(x, amt){
+  return 'upi://pay?pa=' + encodeURIComponent(x.upi) + '&pn=' + encodeURIComponent(x.name) + '&am=' + Number(amt).toFixed(2) + '&cu=INR&tn=' + encodeURIComponent("Bake N Wok rider payment");
+}
 async function renderPayouts(){
   const el = document.getElementById('payoutList'); if(!el) return;
   try{
     const r = await jsonpGet({action:'riderPayouts', token: adminToken()});
     if(!r || !r.ok){ el.innerHTML = '<p style="color:#8a7a63;font-size:12px;">Load nahi hua.</p>'; return; }
     const fi = document.getElementById('riderFeeIn'); if(fi && document.activeElement !== fi) fi.value = r.fee;
+    const di = document.getElementById('riderDelayIn'); if(di && document.activeElement !== di) di.value = String(r.delayDays);
     _payCache = r.riders || [];
     if(!_payCache.length){ el.innerHTML = '<p style="color:#8a7a63;font-size:12px;">Abhi koi approved rider nahi.</p>'; return; }
-    el.innerHTML = _payCache.map((x,k)=>`<div style="padding:8px 0;border-bottom:1px dashed #eadfc8;">
+    const totalDue = _payCache.reduce((a,x)=>a+(x.dueEarn||0),0);
+    el.innerHTML = `<div style="font-weight:800;margin:4px 0 6px;color:${totalDue?'#c0392b':'#0b7a5e'};">Aaj dena hai (kul): ₹${totalDue}</div>` + _payCache.map((x,k)=>`<div style="padding:9px 0;border-bottom:1px dashed #eadfc8;">
       <div style="display:flex;justify-content:space-between;gap:6px;"><b>${esc(x.name)}</b><span style="color:${x.duty==='ON'?'#0b7a5e':'#8a7a63'};font-size:12px;font-weight:700;">${x.duty==='ON'?'🟢 ON':'🔴 OFF'}</span></div>
-      <div style="font-size:12px;color:#8a7a63;">Pichhle 7 din: ${x.week} delivery · ₹${x.weekEarn} &nbsp;|&nbsp; Kul: ${x.total}</div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
-        <span>Pending: <b style="color:${x.unpaidEarn?'#c0392b':'#0b7a5e'};">₹${x.unpaidEarn}</b> (${x.unpaid} delivery)</span>
-        ${x.unpaid ? `<button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#0b7a5e;color:#fff;" onclick="markRiderPaid(${k})">✅ Paid</button>` : ''}
-      </div></div>`).join('');
+      <div style="font-size:12px;color:#8a7a63;">UPI: ${x.upi ? esc(x.upi) : '<span style="color:#c0392b;">nahi hai</span>'} · <a href="#" onclick="editRiderUpi(${k});return false;">✏️ ${x.upi?'badlein':'daalein'}</a></div>
+      <div style="margin-top:4px;">Aaj dena hai: <b style="font-size:16px;color:${x.dueEarn?'#c0392b':'#0b7a5e'};">₹${x.dueEarn}</b> <span style="font-size:12px;color:#8a7a63;">(${x.due} delivery)</span></div>
+      ${x.unpaidEarn > x.dueEarn ? `<div style="font-size:12px;color:#8a7a63;">Baad me dena hai: ₹${x.unpaidEarn - x.dueEarn} (haal ki deliveries)</div>` : ''}
+      ${x.dueEarn ? `<div style="display:flex;gap:6px;margin-top:6px;">
+        ${x.upi ? `<a class="small-btn" style="flex:1;text-align:center;padding:8px;border-radius:10px;background:#5f259f;color:#fff;text-decoration:none;font-weight:700;" href="${upiLink(x, x.dueEarn)}" onclick="return upiTap()">💸 ₹${x.dueEarn} Pay (PhonePe/Paytm)</a>` : ''}
+        <button class="small-btn" style="flex:1;padding:8px;border-radius:10px;background:#0b7a5e;color:#fff;" onclick="markRiderPaid(${k})">✅ Paid</button></div>` : ''}
+      <div style="font-size:11.5px;color:#8a7a63;margin-top:4px;">Pichhle 7 din: ${x.week} delivery · ₹${x.weekEarn} · Kul: ${x.total}</div>
+      </div>`).join('');
   }catch(e){ el.innerHTML = '<p style="color:#8a7a63;font-size:12px;">Load nahi hua.</p>'; }
+}
+function upiTap(){
+  if(!/Android|iPhone|iPad/i.test(navigator.userAgent)){ alert('Ye button phone par chalta hai (PhonePe / Paytm / GPay khulega). Laptop par nahi — admin app phone me kholkar dabayein.'); return false; }
+  return true;
+}
+async function editRiderUpi(k){
+  const x = _payCache[k]; if(!x) return;
+  const u = prompt(x.name + ' ka UPI ID daaliye (jaise 98xxxxxxxx@ybl ya naam@paytm):', x.upi || '');
+  if(u === null) return;
+  const r = await jsonpGet({action:'riderSetUpi', token: adminToken(), phone: String(x.phone), upi: u.trim()});
+  if(!r || !r.ok) alert('UPI ID sahi nahi lag raha — jaise 9876543210@ybl likhein.');
+  renderPayouts();
 }
 async function markRiderPaid(k){
   const x = _payCache[k]; if(!x) return;
-  if(!confirm(`${x.name} ko ₹${x.unpaidEarn} (${x.unpaid} delivery) de diye? Paid mark karein?`)) return;
+  if(!confirm(`${x.name} ko ₹${x.dueEarn} (${x.due} delivery) bhej diye? Paid mark karein?`)) return;
   const r = await jsonpGet({action:'riderPay', token: adminToken(), phone: String(x.phone)});
-  if(!r || !r.ok) return alert('Nahi hua — dobara try karein.');
+  if(!r || !r.ok) return alert(r && r.error==='nothing' ? 'Abhi dene ke liye kuch nahi.' : 'Nahi hua — dobara try karein.');
   if(confirm('Paid ho gaya ✅ Rider ko WhatsApp par hisaab bhejein?'))
     waOpen(x.phone, `Hello ${x.name}, your Bake 'N' Wok payment of ₹${r.amount} for ${r.count} ${r.count==1?'delivery':'deliveries'} has been sent. Thank you for your hard work! 🙏\n\nYou can see the details in the Earnings tab of your Rider app.`);
   renderPayouts();
 }
 async function saveRiderFee(){
-  const f = parseInt(document.getElementById('riderFeeIn').value);
+  const f = parseInt(document.getElementById('riderFeeIn').value), d = parseInt(document.getElementById('riderDelayIn').value);
   if(!(f >= 0 && f <= 1000)) return alert('₹0 se ₹1000 ke beech rakam daaliye.');
-  const r = await jsonpGet({action:'riderSetFee', token: adminToken(), fee: f});
-  alert(r && r.ok ? `Save ho gaya ✅ Ab har delivery ka ₹${r.fee} (nayi deliveries par lagega).` : 'Save nahi hua — dobara try karein.');
+  const r = await jsonpGet({action:'riderSetFee', token: adminToken(), fee: f, delayDays: d});
+  alert(r && r.ok ? `Save ho gaya ✅ Har delivery ₹${r.fee} · payment ${r.delayDays ? r.delayDays + ' din baad' : 'usi din'}.` : 'Save nahi hua — dobara try karein.');
   renderPayouts();
 }
 async function riderAdminSet(k, ch){
@@ -2464,7 +2494,7 @@ function submitRiderForm(){
     time: new Date().toLocaleString(),
     name, phone, dob, city, address: addr,
     bike, vehicleNo: vnum,
-    bankName, account: acc, ifsc,
+    bankName, account: acc, ifsc, upi: (document.getElementById('rd_upi').value||'').trim(),
     photo: riderDocs.photo||'', aadhaar: riderDocs.aadhaar||'', aadhaarBack: riderDocs.aadhaarBack||'',
     pan: riderDocs.pan||'', dl: riderDocs.dl||'', dlBack: riderDocs.dlBack||'',
     rc: riderDocs.rc||'', insurance: riderDocs.insurance||'', puc: riderDocs.puc||'',
@@ -5511,6 +5541,7 @@ function riderFormHTML(){
   <h3>Bank details (for payouts)</h3>
   <input id="rd_bankname" class="rd-in" placeholder="Account holder name">
   <input id="rd_acc" class="rd-in" inputmode="numeric" placeholder="Account number">
+  <input id="rd_upi" class="rd-in" placeholder="UPI ID (jaise 98xxxxxxxx@ybl) — payment ke liye">
   <input id="rd_ifsc" class="rd-in" placeholder="IFSC code" style="text-transform:uppercase">
 
   <h3>Documents (take a photo and upload)</h3>
