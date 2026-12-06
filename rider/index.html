@@ -294,7 +294,11 @@ function render(){
       ${(s.unpaidEarn||0) > (s.dueEarn||0) ? `<div class="stat" style="grid-column:1/-1"><span>Coming soon</span><b>₹${(s.unpaidEarn||0)-(s.dueEarn||0)}</b><span>Recent deliveries are paid ${ME.delayDays ? ME.delayDays + (ME.delayDays==1?' day':' days') + ' after delivery' : 'the same day'}</span></div>` : ''}
       <div class="stat"><span>Today</span><b>₹${s.todayEarn||0}</b><span>${pl(s.today||0,'deliver')}</span></div>
       <div class="stat"><span>Last 7 days</span><b>₹${s.weekEarn||0}</b><span>${pl(s.week||0,'deliver')}</span></div></div>
+      <div class="stats" style="margin-top:10px;">
+      <div class="stat"><span>This month</span><b>₹${s.monthEarn||0}</b><span>${pl(s.month||0,'deliver')}</span></div>
+      <div class="stat"><span>This year</span><b>₹${s.yearEarn||0}</b><span>${pl(s.year||0,'deliver')}</span></div></div>
       <p class="muted" style="margin:10px 2px;">You earn ₹${esc(ME.fee)} for every delivery.</p>
+      <h2>Month by month</h2><div class="card">${(s.months||[]).length ? s.months.map(m=>`<div class="li"><span>${new Date(m.ym+'-01T00:00:00').toLocaleString('en-IN',{month:'long',year:'numeric'})}</span><b>₹${esc(m.earn)} · ${pl(m.count,'deliver')}</b></div>`).join('') : '<div class="muted">No deliveries yet.</div>'}</div>
       <h2>Payments received</h2><div class="card">${(s.payouts||[]).length ? s.payouts.map(p=>`<div class="li"><span>${esc(p.at)}</span><b>₹${esc(p.amount)} · ${pl(esc(p.count),'deliver')}</b></div>`).join('') : '<div class="muted">No payments yet.</div>'}</div>
       <h2>Recent deliveries</h2><div class="card">${(s.recent||[]).length ? s.recent.map(d=>`<div class="li"><span>#${esc(d.orderId)}<br><span class="muted">${d.at ? new Date(d.at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'numeric',minute:'2-digit'}) : ''}</span></span><span style="text-align:right">₹${esc(d.fee)}<br><span class="muted">${d.paid ? 'Paid' : 'Pending'}</span></span></div>`).join('') : '<div class="muted">No deliveries yet.</div>'}</div>`;
   }

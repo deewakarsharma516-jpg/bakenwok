@@ -1417,6 +1417,14 @@
         <p style="font-size:11px;color:#8a7a63;margin-top:6px;">"💸 Pay" dabate hi phone par PhonePe / Paytm / GPay khulega, rakam aur rider ka UPI pehle se bhara hoga. Payment hone ke baad "✅ Paid" dabayein — record Sheet ke "Payouts" tab me aur rider ke app me aa jaata hai.</p>
       </div>
       <div class="admin-card">
+        <label>📊 Rider Report (mahina / saal)</label>
+        <div style="display:flex;gap:6px;margin-bottom:8px;">
+          <select id="repPeriod" style="flex:1;padding:8px;border-radius:10px;"></select>
+          <button class="small-btn" style="padding:8px 12px;background:var(--maroon);color:#fff;border-radius:10px;" onclick="renderRiderReport()">Dekho</button>
+        </div>
+        <div id="repBox" style="font-size:13px;"></div>
+      </div>
+      <div class="admin-card">
         <label>💰 Payments — UPI/UTR Check</label>
         <div id="paymentsList" style="max-height:260px;overflow-y:auto;font-size:13px;"></div>
         <p style="font-size:11px;color:#8a7a63;margin-top:4px;">PhonePe ek baar kholo, UTR milao, ✔️ dabao. Verified orders hare ho jaate hain.</p>
@@ -2003,6 +2011,51 @@ async function markRiderPaid(k){
   if(confirm('Paid ho gaya ✅ Rider ko WhatsApp par hisaab bhejein?'))
     waOpen(x.phone, `Hello ${x.name}, your Bake 'N' Wok payment of ₹${r.amount} for ${r.count} ${r.count==1?'delivery':'deliveries'} has been sent. Thank you for your hard work! 🙏\n\nYou can see the details in the Earnings tab of your Rider app.`);
   renderPayouts();
+}
+let _repData = null;
+function fillRepPeriods(){
+  const sel = document.getElementById('repPeriod'); if(!sel || sel.options.length) return;
+  const M = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const now = new Date(Date.now() + 19800000), opts = [];
+  for(let i = 0; i < 24; i++){
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const ym = d.getUTCFullYear() + '-' + String(d.getUTCMonth()+1).padStart(2,'0');
+    opts.push(`<option value="${ym}">${M[d.getUTCMonth()]} ${d.getUTCFullYear()}</option>`);
+  }
+  const y = now.getUTCFullYear();
+  opts.push(`<option value="${y}">Poora saal ${y}</option>`, `<option value="${y-1}">Poora saal ${y-1}</option>`);
+  sel.innerHTML = opts.join('');
+}
+async function renderRiderReport(){
+  fillRepPeriods();
+  const box = document.getElementById('repBox'), sel = document.getElementById('repPeriod');
+  box.innerHTML = '<p style="color:#8a7a63;">⏳ Load ho raha hai…</p>';
+  const r = await jsonpGet({action:'riderReport', token: adminToken(), period: sel.value});
+  if(!r || !r.ok){ box.innerHTML = '<p style="color:#c0392b;">Load nahi hua — naya Code.gs deploy hua hai?</p>'; return; }
+  _repData = r;
+  const label = sel.options[sel.selectedIndex].text;
+  if(!r.riders.length){ box.innerHTML = `<p style="color:#8a7a63;">${esc(label)} me koi delivery nahi.</p>`; return; }
+  const T = r.riders.reduce((a,x)=>({count:a.count+x.count, earn:a.earn+x.earn, paid:a.paid+x.paid, unpaid:a.unpaid+x.unpaid}), {count:0,earn:0,paid:0,unpaid:0});
+  const td = 'style="padding:6px 4px;border-bottom:1px dashed #eadfc8;text-align:right;"';
+  box.innerHTML = `<div style="font-weight:800;margin-bottom:6px;">${esc(label)}</div>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+      <tr style="color:#8a7a63;"><th style="text-align:left;padding:4px;">Rider</th><th ${td}>Delivery</th><th ${td}>Kamai</th><th ${td}>Paid</th><th ${td}>Baaki</th></tr>
+      ${r.riders.map(x=>`<tr><td style="padding:6px 4px;border-bottom:1px dashed #eadfc8;">${esc(x.name)}<br><span style="color:#8a7a63;font-size:11px;">${esc(x.phone)}</span></td>
+        <td ${td}>${x.count}</td><td ${td}>₹${x.earn}</td><td ${td}>₹${x.paid}</td><td ${td} ${x.unpaid?'':''}><b style="color:${x.unpaid?'#c0392b':'#0b7a5e'}">₹${x.unpaid}</b></td></tr>`).join('')}
+      <tr style="font-weight:800;"><td style="padding:6px 4px;">Kul</td><td ${td}>${T.count}</td><td ${td}>₹${T.earn}</td><td ${td}>₹${T.paid}</td><td ${td}>₹${T.unpaid}</td></tr>
+    </table></div>
+    <button class="small-btn" style="margin-top:8px;padding:8px 12px;background:var(--teal);color:#fff;border-radius:10px;" onclick="downloadRiderReport()">⬇️ Download (Excel / CSV)</button>`;
+}
+function downloadRiderReport(){
+  if(!_repData) return;
+  const q = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
+  const rows = [['Order ID','Delivered on','Rider','Phone','Amount (Rs)','Payment']];
+  _repData.lines.forEach(l=>rows.push([l.orderId, new Date(l.at).toLocaleString('en-IN'), l.rider, l.phone, l.fee, l.paid || 'Pending']));
+  rows.push([]); rows.push(['Rider','Phone','Deliveries','Earned','Paid','Pending']);
+  _repData.riders.forEach(x=>rows.push([x.name, x.phone, x.count, x.earn, x.paid, x.unpaid]));
+  const blob = new Blob(['﻿' + rows.map(r=>r.map(q).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rider-report-' + _repData.period + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 async function saveRiderFee(){
   const f = parseInt(document.getElementById('riderFeeIn').value), d = parseInt(document.getElementById('riderDelayIn').value);
@@ -3974,7 +4027,7 @@ function openAdminPanel(){
     document.getElementById('wcText').value = CONFIG.welcomeText;
     document.getElementById('wcCoupon').value = CONFIG.welcomeCoupon;
   }catch(e){}
-  renderRidersDuty(); try{ renderPayouts(); }catch(e){}
+  renderRidersDuty(); try{ renderPayouts(); fillRepPeriods(); }catch(e){}
   authCall({action:'getJson', key:'boys'}).then(r=>{
     if(r && r.ok && Array.isArray(r.value)){ DELIVERY_BOYS = r.value; try{ renderDeliveryBoyAdmin(); }catch(e){} }
   }).catch(()=>{});
