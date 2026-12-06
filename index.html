@@ -1380,10 +1380,30 @@
       </div>
       <div class="admin-card">
         <label>🛵 Delivery Partners (Riders)</label>
-        <button class="btn" style="width:100%;margin-bottom:8px;" onclick="openPage('joinrider')">➕ Naya Delivery Partner register karein</button>
+        <div style="background:#f3fbf7;border:1px solid #cfe9dd;border-radius:12px;padding:10px;margin-bottom:10px;">
+          <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">📲 Partner ko form ka link bhejo (wo khud bharega)</div>
+          <div style="display:flex;gap:6px;">
+            <input id="invPhone" inputmode="numeric" maxlength="10" placeholder="Partner ka mobile number" style="flex:1;min-width:0;">
+            <button class="small-btn" style="padding:8px 12px;background:#0b6b52;color:#fff;border-radius:10px;" onclick="sendRiderInvite()">WhatsApp bhejo</button>
+          </div>
+          <div style="font-size:11px;color:#8a7a63;margin-top:4px;">Link sirf ek baar chalega, 3 din me band ho jaata hai.</div>
+        </div>
+        <button class="small-btn" style="width:100%;margin-bottom:8px;padding:9px;border-radius:10px;background:#f4eee6;" onclick="openPage('joinrider')">➕ Ya khud form bharein (Admin)</button>
         <div id="ridersDutyList"></div>
         <button class="small-btn" style="margin-top:6px;padding:8px 12px;background:var(--maroon);color:#fff;border-radius:10px;" onclick="renderRidersDuty()">🔄 Refresh</button>
+        <p style="font-size:11px;color:#8a7a63;margin-top:6px;">Rider App: <b>bakenwok.co.in/rider</b> — Approve karte hi rider ko WhatsApp par uska personal login link jaata hai. Wahi se wo duty ON/OFF, order Accept aur apna hisaab dekhta hai.</p>
         <p style="font-size:11px;color:#8a7a63;margin-top:6px;">Documents (Aadhaar, DL, photo) aapke Google Drive ke private folder "Bake N Wok - Rider Documents (Private)" me save hote hain — sirf aapke Google account se khulte hain.</p>
+      </div>
+      <div class="admin-card">
+        <label>💰 Rider Payment (hisaab)</label>
+        <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
+          <span style="font-size:13px;">Har delivery ka ₹</span>
+          <input id="riderFeeIn" type="number" min="0" style="width:80px;">
+          <button class="small-btn" style="padding:7px 12px;background:var(--teal);color:#fff;border-radius:10px;" onclick="saveRiderFee()">💾 Save</button>
+        </div>
+        <div id="payoutList" style="font-size:13px;"></div>
+        <button class="small-btn" style="margin-top:6px;padding:8px 12px;background:var(--maroon);color:#fff;border-radius:10px;" onclick="renderPayouts()">🔄 Refresh</button>
+        <p style="font-size:11px;color:#8a7a63;margin-top:6px;">Har Monday rider ko UPI/bank se pending rakam bhejein, phir "✅ Paid" dabayein — record Sheet ke "Payouts" tab me save hota hai aur rider ko apne app me dikhta hai.</p>
       </div>
       <div class="admin-card">
         <label>💰 Payments — UPI/UTR Check</label>
@@ -1863,6 +1883,7 @@ async function renderRidersDuty(){
   if(!el) return;
   try{
     const r = await jsonpGet({get:'ridersDuty', token: adminToken()});
+    if(r && r.ok && r.riders) r.riders = r.riders.filter(x=>x.status!=='Removed' && x.status!=='Rejected');
     if(!r || !r.ok || !r.riders || !r.riders.length){ el.innerHTML='<p style="color:#8a7a63;font-size:12px;">Abhi koi delivery partner registered nahi.</p>'; return; }
     _ridersCache = r.riders;
     const approved = r.riders.filter(x=>x.status==='Approved');
@@ -1881,14 +1902,82 @@ async function renderRidersDuty(){
             </span>
           </div>
           <div style="font-size:12px;margin-top:4px;">${docs || '<span style="color:#8a7a63;">Koi document nahi</span>'}</div>
-          <div style="margin-top:5px;display:flex;gap:6px;">
-            ${!ok ? `<button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#0b7a5e;color:#fff;" onclick="riderAdminSet(${k},{status:'Approved'})">✅ Approve</button>` : ''}
-            ${x.status!=='Rejected' ? `<button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#eee;" onclick="riderAdminSet(${k},{status:'Rejected'})">✖ Reject</button>` : ''}
+          <div style="margin-top:5px;display:flex;gap:6px;flex-wrap:wrap;">
+            ${!ok ? `<button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#0b7a5e;color:#fff;" onclick="riderApprove(${k},'riderApprove')">✅ Approve</button>
+                     <button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#eee;" onclick="riderRemoveAdmin(${k},true)">✖ Reject</button>`
+                  : `<button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#e8f0fe;" onclick="riderApprove(${k},'riderApprove')">🔗 Login link bhejo</button>
+                     <button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#fff4e5;" onclick="riderApprove(${k},'riderNewLink')">🔄 Naya link</button>
+                     <button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#fdecea;" onclick="riderRemoveAdmin(${k},false)">🗑 Remove</button>`}
             <a class="small-btn" style="padding:5px 10px;border-radius:8px;background:#e7f6ec;text-decoration:none;color:#0b7a5e;" href="tel:${esc(x.phone)}">📞 Call</a>
           </div>
         </div>`;
       }).join('');
   }catch(e){ el.innerHTML='<p style="color:#8a7a63;font-size:12px;">Load nahi hua.</p>'; }
+}
+const RIDER_BASE = location.origin + '/rider/';
+function waOpen(phone, text){
+  const ph = String(phone||'').replace(/\D/g,'').slice(-10);
+  window.open('https://wa.me/' + (ph.length===10 ? '91'+ph : '') + '?text=' + encodeURIComponent(text), '_blank');
+}
+async function sendRiderInvite(){
+  const ph = (document.getElementById('invPhone').value||'').replace(/\D/g,'');
+  if(ph.length !== 10) return alert('10 digit mobile number daaliye.');
+  const r = await jsonpGet({action:'riderInvite', token: adminToken(), phone: ph});
+  if(!r || !r.ok) return alert('Link nahi bana — naya Code.gs deploy hua hai? Dobara try karein.');
+  waOpen(ph, `Hello! Thank you for your interest in delivering with Bake 'N' Wok. 🛵\n\nPlease complete your delivery partner registration here (the link works once and expires in 3 days):\n${RIDER_BASE}?invite=${r.code}\n\nKeep your Aadhaar, driving licence and vehicle RC ready to upload.`);
+  document.getElementById('invPhone').value = '';
+}
+async function riderApprove(k, which){
+  const x = _ridersCache[k]; if(!x) return;
+  if(which==='riderNewLink' && !confirm(x.name+' ka purana login link band ho jaayega. Naya link bhejein?')) return;
+  const r = await jsonpGet({action: which, token: adminToken(), phone: String(x.phone)});
+  if(!r || !r.ok || !r.key) return alert('Nahi hua — dobara try karein.');
+  const first = x.status !== 'Approved';
+  waOpen(x.phone, (first ? `Congratulations ${x.name}! 🎉 Your registration with Bake 'N' Wok has been approved. Welcome aboard!\n\n` : `Hello ${x.name}, here is your Bake 'N' Wok Rider app login link.\n\n`) +
+    `Open this personal link to log in to the BNW Rider app:\n${RIDER_BASE}?rk=${r.key}\n\n` +
+    `• Tap "Add to Home screen" to install the app\n• Go ON duty to receive orders, and accept them in the app\n• Your earnings and weekly payments are shown in the app\n\nPlease do not share this link with anyone.`);
+  renderRidersDuty();
+}
+async function riderRemoveAdmin(k, reject){
+  const x = _ridersCache[k]; if(!x) return;
+  if(!confirm(x.name + (reject ? ' ko Reject karein?' : ' ko hata dein? Uska Rider App login turant band ho jaayega.'))) return;
+  const r = await jsonpGet({action:'riderRemove', token: adminToken(), phone: String(x.phone), reject: reject ? 1 : ''});
+  if(!r || !r.ok) alert('Nahi hua — dobara try karein.');
+  renderRidersDuty(); renderPayouts();
+}
+let _payCache = [];
+async function renderPayouts(){
+  const el = document.getElementById('payoutList'); if(!el) return;
+  try{
+    const r = await jsonpGet({action:'riderPayouts', token: adminToken()});
+    if(!r || !r.ok){ el.innerHTML = '<p style="color:#8a7a63;font-size:12px;">Load nahi hua.</p>'; return; }
+    const fi = document.getElementById('riderFeeIn'); if(fi && document.activeElement !== fi) fi.value = r.fee;
+    _payCache = r.riders || [];
+    if(!_payCache.length){ el.innerHTML = '<p style="color:#8a7a63;font-size:12px;">Abhi koi approved rider nahi.</p>'; return; }
+    el.innerHTML = _payCache.map((x,k)=>`<div style="padding:8px 0;border-bottom:1px dashed #eadfc8;">
+      <div style="display:flex;justify-content:space-between;gap:6px;"><b>${esc(x.name)}</b><span style="color:${x.duty==='ON'?'#0b7a5e':'#8a7a63'};font-size:12px;font-weight:700;">${x.duty==='ON'?'🟢 ON':'🔴 OFF'}</span></div>
+      <div style="font-size:12px;color:#8a7a63;">Pichhle 7 din: ${x.week} delivery · ₹${x.weekEarn} &nbsp;|&nbsp; Kul: ${x.total}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+        <span>Pending: <b style="color:${x.unpaidEarn?'#c0392b':'#0b7a5e'};">₹${x.unpaidEarn}</b> (${x.unpaid} delivery)</span>
+        ${x.unpaid ? `<button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#0b7a5e;color:#fff;" onclick="markRiderPaid(${k})">✅ Paid</button>` : ''}
+      </div></div>`).join('');
+  }catch(e){ el.innerHTML = '<p style="color:#8a7a63;font-size:12px;">Load nahi hua.</p>'; }
+}
+async function markRiderPaid(k){
+  const x = _payCache[k]; if(!x) return;
+  if(!confirm(`${x.name} ko ₹${x.unpaidEarn} (${x.unpaid} delivery) de diye? Paid mark karein?`)) return;
+  const r = await jsonpGet({action:'riderPay', token: adminToken(), phone: String(x.phone)});
+  if(!r || !r.ok) return alert('Nahi hua — dobara try karein.');
+  if(confirm('Paid ho gaya ✅ Rider ko WhatsApp par hisaab bhejein?'))
+    waOpen(x.phone, `Hello ${x.name}, your Bake 'N' Wok payment of ₹${r.amount} for ${r.count} ${r.count==1?'delivery':'deliveries'} has been sent. Thank you for your hard work! 🙏\n\nYou can see the details in the Earnings tab of your Rider app.`);
+  renderPayouts();
+}
+async function saveRiderFee(){
+  const f = parseInt(document.getElementById('riderFeeIn').value);
+  if(!(f >= 0 && f <= 1000)) return alert('₹0 se ₹1000 ke beech rakam daaliye.');
+  const r = await jsonpGet({action:'riderSetFee', token: adminToken(), fee: f});
+  alert(r && r.ok ? `Save ho gaya ✅ Ab har delivery ka ₹${r.fee} (nayi deliveries par lagega).` : 'Save nahi hua — dobara try karein.');
+  renderPayouts();
 }
 async function riderAdminSet(k, ch){
   const x = _ridersCache[k]; if(!x) return;
@@ -2455,7 +2544,7 @@ async function loadOrdersFromSheet(){
         mode: o.mode, time: o.time,
         ts: o.ts || Date.parse(o.time) || 0,
         token: o.token || '',
-        riderKey: o.riderKey || '',
+        riderKey: o.riderKey || '', riderName: o.riderName || '', riderPhone: o.riderPhone || '',
         status: statusOverride[o.orderId] || String(o.status || 'Pending Confirmation').trim(),
         _sheet: true
       }))];
@@ -3853,7 +3942,7 @@ function openAdminPanel(){
     document.getElementById('wcText').value = CONFIG.welcomeText;
     document.getElementById('wcCoupon').value = CONFIG.welcomeCoupon;
   }catch(e){}
-  renderRidersDuty();
+  renderRidersDuty(); try{ renderPayouts(); }catch(e){}
   authCall({action:'getJson', key:'boys'}).then(r=>{
     if(r && r.ok && Array.isArray(r.value)){ DELIVERY_BOYS = r.value; try{ renderDeliveryBoyAdmin(); }catch(e){} }
   }).catch(()=>{});
@@ -4345,6 +4434,7 @@ function refreshAdminOrders(){
       <div style="font-size:13px;"><b>${esc(o.name)}</b> · ${esc(o.phone)}</div>
       <div style="font-size:12px;color:#8a7a63;">${esc(o.addr||'')}</div>
       <div style="font-size:13px;margin-top:6px;">${esc(itemsTxt)}</div>
+      ${o.riderName ? `<div style="font-size:12.5px;margin-top:4px;color:#0b6b52;font-weight:700;">🛵 Rider: ${esc(o.riderName)} · <a href="tel:${esc(o.riderPhone)}">${esc(o.riderPhone)}</a></div>` : (o.mode==='delivery' && !/Delivered|Cancel/i.test(st) ? `<div style="font-size:12px;margin-top:4px;color:#d97706;">🛵 Abhi kisi rider ne accept nahi kiya</div>` : '')}
       <div class="ostatus" style="background:${statusColor(st)};">${esc(st)}</div>
       ${rest.length ? `<div class="ost-steps">${rest.map((s,k)=>`<button class="ost-next ${k===0?'':'later'}" onclick="setOrderStatus('${o.orderId}','${s}')">➡️ ${s}</button>`).join('')}</div>` : '<div class="ost-done">✅ Order poora ho gaya</div>'}
       <div class="ost-actions">

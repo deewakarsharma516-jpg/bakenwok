@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BNW Rider</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b6b52">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BNW Rider">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --green:#0b6b52; --green-d:#08503d; --green-l:#e3f3ec;
+    --red:#c0392b; --red-l:#fdecea; --amber:#d97706;
+    --ink:#1f2a27; --mute:#6b7a75; --line:#e3e8e6; --bg:#f4f6f5; --card:#fff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'Poppins',system-ui,sans-serif;font-size:15px;-webkit-tap-highlight-color:transparent}
+  button{font-family:inherit}
+  .wrap{max-width:520px;margin:0 auto;padding:0 16px 100px}
+  header{background:var(--green);color:#fff;padding:18px 16px 22px}
+  header .in{max-width:520px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  .av{width:46px;height:46px;border-radius:50%;background:#fff3;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;overflow:hidden;flex:none}
+  .av img{width:100%;height:100%;object-fit:cover}
+  header h1{font-size:17px;margin:0;font-weight:700}
+  header p{margin:2px 0 0;font-size:12.5px;opacity:.85}
+
+  .duty{margin:-14px 0 14px;background:var(--card);border-radius:18px;padding:16px;box-shadow:0 6px 20px rgba(0,0,0,.08);text-align:center}
+  .duty-btn{width:100%;border:none;border-radius:14px;padding:18px;font-size:19px;font-weight:800;color:#fff;cursor:pointer;transition:transform .1s}
+  .duty-btn:active{transform:scale(.98)}
+  .duty-btn.on{background:var(--green)}
+  .duty-btn.off{background:#8b9692}
+  .duty small{display:block;margin-top:8px;color:var(--mute);font-size:12.5px}
+
+  .tabs{display:flex;gap:8px;margin:6px 0 12px}
+  .tabs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px;font-weight:700;font-size:14px;color:var(--mute);cursor:pointer}
+  .tabs button.act{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .tabs .badge{background:var(--red);color:#fff;border-radius:999px;padding:0 7px;font-size:12px;margin-left:4px}
+
+  h2{font-size:14px;margin:16px 2px 8px;color:var(--mute);font-weight:700}
+  .card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px;border:1px solid var(--line)}
+  .card.mine{border:2px solid var(--green)}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .oid{font-weight:800}
+  .fee{background:var(--green-l);color:var(--green-d);font-weight:800;border-radius:999px;padding:3px 10px;font-size:13px}
+  .items{font-size:13.5px;color:#3d4a46;margin:6px 0}
+  .muted{color:var(--mute);font-size:12.5px}
+  .btn{width:100%;border:none;border-radius:12px;padding:13px;font-size:15px;font-weight:800;cursor:pointer;margin-top:8px}
+  .btn.g{background:var(--green);color:#fff}
+  .btn.a{background:var(--amber);color:#fff}
+  .btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+  .btn:disabled{opacity:.6}
+  .acts{display:flex;gap:8px}
+  .acts a{flex:1;text-align:center;text-decoration:none;border:1px solid var(--line);border-radius:12px;padding:10px;font-weight:700;color:var(--ink);font-size:14px;background:#fff}
+  .addr{font-size:14px;margin:6px 0;line-height:1.45}
+  .note{background:#fff8e6;border:1px solid #f3dca6;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px}
+  .empty{text-align:center;color:var(--mute);padding:28px 10px;font-size:14px}
+
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+  .stat b{display:block;font-size:22px}
+  .stat span{font-size:12px;color:var(--mute)}
+  .stat.big{grid-column:1/-1;background:var(--green);color:#fff;border:none}
+  .stat.big span{color:#ffffffcc}
+  .li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+  .li:last-child{border-bottom:none}
+
+  /* form */
+  .f h3{font-size:15px;margin:18px 0 8px}
+  .f input,.f textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:15px;font-family:inherit;margin-bottom:8px;background:#fff}
+  .f label.l{font-size:12.5px;color:var(--mute);display:block;margin:2px 2px 4px}
+  .doc{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line)}
+  .doc .dl{flex:1;font-size:14px}
+  .doc button{border:1px solid var(--green);background:#fff;color:var(--green);border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
+  .doc .st{font-size:12px;min-width:70px;text-align:right}
+  .chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin:14px 0}
+  .msg{text-align:center;font-size:14px;margin-top:10px;min-height:20px}
+  .center{max-width:420px;margin:12vh auto 0;text-align:center;padding:0 20px}
+  .center .ic{font-size:56px}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;z-index:50;max-width:90%;text-align:center}
+  .soundbar{position:fixed;left:0;right:0;bottom:0;background:var(--amber);color:#fff;text-align:center;padding:12px;font-weight:700;cursor:pointer;z-index:40}
+  :focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+const SHEET_URL = "https://script.google.com/macros/s/AKfycbxHjSqOAv80v8sRE-nGxZRbzobejoRW_GDcPkn71x1u4b7ep39Rpk38wK0IcvhEphBI/exec";
+const WHATSAPP = "919076769441";
+const app = document.getElementById('app');
+const pl = (n, w) => n + ' ' + w + (Number(n)===1 ? 'y' : 'ies');
+const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const ls = { get:k=>{ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }, set:(k,v)=>{ try{ v ? localStorage.setItem(k,v) : localStorage.removeItem(k); }catch(e){} } };
+
+async function api(params){
+  const q = new URLSearchParams(params).toString();
+  try{
+    const ctrl = new AbortController(); const t = setTimeout(()=>ctrl.abort(), 15000);
+    const r = await fetch(SHEET_URL + '?' + q, {credentials:'omit', redirect:'follow', signal:ctrl.signal});
+    clearTimeout(t);
+    if(r.ok) return await r.json();
+  }catch(e){}
+  return new Promise((resolve)=>{
+    const cb = 'r' + Math.random().toString(36).slice(2), s = document.createElement('script');
+    let done = false;
+    window[cb] = d => { done = true; resolve(d); delete window[cb]; s.remove(); };
+    s.onerror = () => { if(!done){ resolve({ok:false, error:'net'}); s.remove(); } };
+    s.src = SHEET_URL + '?' + q + '&callback=' + cb;
+    document.head.appendChild(s);
+    setTimeout(()=>{ if(!done) resolve({ok:false, error:'net'}); }, 15000);
+  });
+}
+async function post(body){
+  try{
+    const r = await fetch(SHEET_URL, {method:'POST', credentials:'omit', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)});
+    return await r.json();
+  }catch(e){ return {ok:false, error:'net'}; }
+}
+function toast(t, ms){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(()=>d.remove(), ms||2600); }
+
+/* ---------- Sound for new orders ---------- */
+let actx = null;
+function unlockSound(){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){} const b = document.getElementById('soundbar'); if(b) b.remove(); }
+['click','touchstart'].forEach(ev=>document.addEventListener(ev, unlockSound, {passive:true}));
+function ring(){
+  try{
+    if(!actx) return; const t0 = actx.currentTime;
+    [0,.25,.5].forEach((t,i)=>{ const o = actx.createOscillator(), g = actx.createGain(); o.type='square'; o.frequency.value = i%2 ? 1175 : 880; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(.001,t0+t); g.gain.exponentialRampToValueAtTime(.45,t0+t+.02); g.gain.exponentialRampToValueAtTime(.001,t0+t+.22); o.start(t0+t); o.stop(t0+t+.23); });
+  }catch(e){}
+  try{ navigator.vibrate && navigator.vibrate([400,150,400]); }catch(e){}
+}
+
+/* ---------- Image compress ---------- */
+function compress(file, max){
+  return new Promise((res, rej)=>{
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = ()=>{ const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas');
+      c.width = Math.round(img.width*k); c.height = Math.round(img.height*k); c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', .82)); };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); rej(new Error('img')); };
+    img.src = url;
+  });
+}
+
+/* =========================================================
+   1) REGISTRATION (invite link se)
+   ========================================================= */
+const DOCS = [['photo','Your photo',true],['aadhaar','Aadhaar (front)',true],['aadhaarBack','Aadhaar (back)',false],['pan','PAN card',false],
+  ['dl','Driving licence (front)',true],['dlBack','Driving licence (back)',false],['rc','Vehicle RC',true],['insurance','Insurance',false],['puc','PUC certificate',false]];
+const regDocs = {};
+let INVITE = '';
+async function showRegister(code){
+  INVITE = code;
+  app.innerHTML = `<header><div class="in"><div class="av">🛵</div><div><h1>Delivery partner registration</h1><p>Bake 'N' Wok</p></div></div></header><div class="wrap"><p class="empty">Checking your link…</p></div>`;
+  const r = await api({get:'riderInviteCheck', code});
+  const w = app.querySelector('.wrap');
+  if(!r || !r.ok){
+    w.innerHTML = `<div class="center"><div class="ic">⌛</div><h2 style="color:var(--ink);font-size:18px;">This link has expired or was already used</h2><p class="muted">Please ask Bake 'N' Wok to send you a new registration link.</p><a class="btn g" style="display:block;text-decoration:none;" href="https://wa.me/${WHATSAPP}">Message us on WhatsApp</a></div>`;
+    return;
+  }
+  w.innerHTML = `<div class="f">
+    <p class="muted" style="margin-top:14px;">Fill in your details and upload clear photos of your documents. We will check them and message you on WhatsApp.</p>
+    <h3>Your details</h3>
+    <input id="r_name" placeholder="Full name *" autocomplete="name">
+    <input id="r_phone" inputmode="numeric" maxlength="10" placeholder="Mobile number (10 digits) *">
+    <label class="l" for="r_dob">Date of birth * (you must be 18 or older)</label>
+    <input id="r_dob" type="date">
+    <input id="r_city" placeholder="Area / city (e.g. Dayal Nagar, Faridabad)">
+    <textarea id="r_addr" rows="2" placeholder="Full address *"></textarea>
+    <h3>Your bike</h3>
+    <input id="r_bike" placeholder="Bike model (e.g. Splendor 2019) *">
+    <input id="r_vnum" placeholder="Vehicle number (e.g. HR51AB1234) *" style="text-transform:uppercase">
+    <h3>Bank details (for your weekly payment)</h3>
+    <input id="r_bank" placeholder="Account holder name">
+    <input id="r_acc" inputmode="numeric" placeholder="Account number or UPI ID">
+    <input id="r_ifsc" placeholder="IFSC code" style="text-transform:uppercase">
+    <h3>Documents</h3>
+    ${DOCS.map(([k,l,req])=>`<div class="doc"><div class="dl">${l}${req?' <b style="color:var(--red)">*</b>':''}</div>
+      <span class="st" id="st_${k}"></span>
+      <button type="button" onclick="document.getElementById('f_${k}').click()">📷 Upload</button>
+      <input type="file" id="f_${k}" accept="image/*" style="display:none" onchange="upDoc(this,'${k}')"></div>`).join('')}
+    <label class="chk"><input type="checkbox" id="r_ok"><span>I am 18 or older, the details and documents I have shared are correct, and I will follow traffic rules and deliver safely.</span></label>
+    <button class="btn g" id="r_send" onclick="sendReg()">Submit registration</button>
+    <p class="msg" id="r_msg"></p></div>`;
+}
+async function upDoc(input, k){
+  const f = input.files && input.files[0]; if(!f) return;
+  const st = document.getElementById('st_'+k); st.textContent = 'Uploading…'; st.style.color = 'var(--mute)';
+  try{
+    const b64 = await compress(f, 1400);
+    const ph = (document.getElementById('r_phone').value||'').replace(/\D/g,'');
+    const r = await post({action:'uploadDoc', image:b64, field:k, phone:ph, invite:INVITE});
+    if(!r || !r.ok || !r.url) throw 0;
+    regDocs[k] = r.url; st.textContent = '✅ Done'; st.style.color = 'var(--green)';
+  }catch(e){ st.textContent = '❌ Try again'; st.style.color = 'var(--red)'; }
+  input.value = '';
+}
+async function sendReg(){
+  const g = id => (document.getElementById(id).value||'').trim();
+  const m = document.getElementById('r_msg'), bad = t => { m.textContent = t; m.style.color = 'var(--red)'; };
+  const d = { name:g('r_name'), phone:g('r_phone').replace(/\D/g,''), dob:g('r_dob'), city:g('r_city'), address:g('r_addr'),
+    bike:g('r_bike'), vehicleNo:g('r_vnum').toUpperCase(), bankName:g('r_bank'), account:g('r_acc'), ifsc:g('r_ifsc').toUpperCase() };
+  if(!d.name || d.phone.length !== 10 || !d.dob || !d.address) return bad('Please enter your name, a 10-digit mobile number, date of birth and address.');
+  const age = (Date.now() - new Date(d.dob).getTime()) / (365.25*86400000);
+  if(!(age >= 18)) return bad('You must be 18 or older to register.');
+  if(!d.bike || !d.vehicleNo) return bad('Please enter your bike model and vehicle number.');
+  const miss = DOCS.filter(([k,,req])=>req && !regDocs[k]).map(x=>x[1]);
+  if(miss.length) return bad('Please upload: ' + miss.join(', ') + '.');
+  if(!document.getElementById('r_ok').checked) return bad('Please tick the declaration.');
+  const b = document.getElementById('r_send'); b.disabled = true; m.textContent = 'Submitting…'; m.style.color = 'var(--mute)';
+  const r = await post(Object.assign({action:'riderRegister', invite:INVITE, time:new Date().toLocaleString('en-IN')}, d, regDocs));
+  if(r && r.ok){
+    app.innerHTML = `<div class="center"><div class="ic">✅</div><h2 style="font-size:20px;">Your registration has been submitted successfully!</h2>
+      <p class="muted" style="font-size:14px;">Thank you, ${esc(d.name)}. We will verify your documents and contact you on WhatsApp soon. Once you are approved, you will receive your personal login link for the Bake 'N' Wok Rider app.</p></div>`;
+    return;
+  }
+  b.disabled = false;
+  bad(r && r.error === 'exists' ? 'This mobile number is already registered with us.' : r && r.error === 'unauthorized' ? 'This link has expired. Please ask us for a new one.' : 'Could not submit. Please check your internet and try again.');
+}
+
+/* =========================================================
+   2) RIDER APP (personal key se)
+   ========================================================= */
+let RK = '', ME = null, TAB = 'orders', JOBS = {available:[], mine:[]}, seenAvail = null, pollT = null;
+function noKey(msg){
+  app.innerHTML = `<div class="center"><div class="ic">🛵</div><h2 style="font-size:19px;">Bake 'N' Wok Rider</h2>
+    <p class="muted" style="font-size:14px;">${msg || "This app is for Bake 'N' Wok delivery partners. Please open the personal link we sent you on WhatsApp."}</p>
+    <a class="btn g" style="display:block;text-decoration:none;" href="https://wa.me/${WHATSAPP}">Message us on WhatsApp</a></div>`;
+}
+async function loadMe(){
+  const r = await api({get:'riderMe', rk:RK});
+  if(!r || !r.ok){
+    if(r && r.error === 'invalid'){ ls.set('bnw_rk',''); noKey('Your login link is no longer active. Please ask Bake \'N\' Wok for a new link.'); return false; }
+    if(!ME){ app.innerHTML = `<div class="center"><div class="ic">📶</div><p>Could not connect. Please check your internet.</p><button class="btn g" onclick="startRider()">Try again</button></div>`; }
+    return false;
+  }
+  ME = r; return true;
+}
+async function loadJobs(){
+  const r = await api({get:'riderJobs', rk:RK});
+  if(!r || !r.ok) return;
+  JOBS = r;
+  const ids = r.available.map(o=>o.orderId);
+  if(seenAvail && ids.some(id=>!seenAvail.has(id))){ ring(); toast('🔔 New delivery order!'); }
+  seenAvail = new Set(ids);
+  if(ME) ME.duty = r.duty;
+  render();
+}
+async function startRider(){
+  if(!(await loadMe())) return;
+  render(); await loadJobs();
+  if(!actx) { const b = document.createElement('div'); b.id='soundbar'; b.className='soundbar'; b.textContent='🔔 Tap here to turn on the sound for new orders'; b.onclick=unlockSound; document.body.appendChild(b); }
+  clearInterval(pollT);
+  pollT = setInterval(()=>{ if(!document.hidden || ME.duty==='ON') loadJobs(); }, 15000);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ loadMe().then(ok=>ok&&render()); loadJobs(); } });
+}
+function render(){
+  if(!ME) return;
+  const on = ME.duty === 'ON', s = ME.stats || {}, nAv = (JOBS.available||[]).length;
+  const initials = esc(String(ME.name||'R').trim().charAt(0).toUpperCase());
+  let body = '';
+  if(TAB === 'orders'){
+    const mine = JOBS.mine || [], av = JOBS.available || [];
+    if(mine.length){
+      body += `<h2>Your current deliveries</h2>` + mine.map(o=>`<div class="card mine">
+        <div class="row"><span class="oid">#${esc(o.orderId)}</span><span class="fee">You earn ₹${esc(o.fee)}</span></div>
+        <div class="addr"><b>${esc(o.name)}</b><br>${esc(o.addr)}</div>
+        <div class="items">${esc(o.items)}</div>
+        <div class="acts"><a href="tel:${esc(o.phone)}">📞 Call</a><a target="_blank" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.addr)}">📍 Map</a></div>
+        <div class="note">✅ Paid online — do not collect any cash.</div>
+        ${o.picked ? `<button class="btn g" onclick="act('riderDone','${esc(o.orderId)}','Mark this order as delivered?')">✅ Delivered</button>`
+                   : `<button class="btn a" onclick="act('riderPicked','${esc(o.orderId)}')">📦 Picked up from restaurant</button>`}
+      </div>`).join('');
+    }
+    body += `<h2>New orders ${on ? '' : '(go ON duty to see them)'}</h2>`;
+    if(!on) body += `<div class="empty">You are OFF duty. Tap the button above to start getting orders.</div>`;
+    else if(!av.length) body += `<div class="empty">No new orders right now. We'll ring when one comes in. 🔔</div>`;
+    else body += av.map(o=>`<div class="card">
+        <div class="row"><span class="oid">#${esc(o.orderId)}</span><span class="fee">You earn ₹${esc(o.fee)}</span></div>
+        <div class="muted" style="margin-top:4px;">📍 ${esc(o.area || 'Nearby')}</div>
+        <div class="items">${esc(o.items)}</div>
+        <button class="btn g" onclick="act('riderAccept','${esc(o.orderId)}')">Accept order</button></div>`).join('');
+  } else {
+    body += `<div class="stats" style="margin-top:6px;">
+      <div class="stat big"><span>Pending payment</span><b>₹${s.unpaidEarn||0}</b><span>${pl(s.unpaid||0,'deliver')} · paid weekly</span></div>
+      <div class="stat"><span>Today</span><b>₹${s.todayEarn||0}</b><span>${pl(s.today||0,'deliver')}</span></div>
+      <div class="stat"><span>Last 7 days</span><b>₹${s.weekEarn||0}</b><span>${pl(s.week||0,'deliver')}</span></div></div>
+      <p class="muted" style="margin:10px 2px;">You earn ₹${esc(ME.fee)} for every delivery.</p>
+      <h2>Payments received</h2><div class="card">${(s.payouts||[]).length ? s.payouts.map(p=>`<div class="li"><span>${esc(p.at)}</span><b>₹${esc(p.amount)} · ${pl(esc(p.count),'deliver')}</b></div>`).join('') : '<div class="muted">No payments yet.</div>'}</div>
+      <h2>Recent deliveries</h2><div class="card">${(s.recent||[]).length ? s.recent.map(d=>`<div class="li"><span>#${esc(d.orderId)}<br><span class="muted">${d.at ? new Date(d.at).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'numeric',minute:'2-digit'}) : ''}</span></span><span style="text-align:right">₹${esc(d.fee)}<br><span class="muted">${d.paid ? 'Paid' : 'Pending'}</span></span></div>`).join('') : '<div class="muted">No deliveries yet.</div>'}</div>`;
+  }
+  app.innerHTML = `<header><div class="in"><div class="av">${initials}</div>
+      <div><h1>Hi, ${esc(ME.name)}</h1><p>Bake 'N' Wok delivery partner</p></div></div></header>
+    <div class="wrap">
+      <div class="duty"><button class="duty-btn ${on?'on':'off'}" onclick="toggleDuty()">${on ? '🟢 ON DUTY' : '🔴 OFF DUTY'}</button>
+        <small>${on ? 'You will get new orders. Tap to go off duty.' : 'Tap to go on duty and start getting orders.'}</small></div>
+      <div class="tabs"><button class="${TAB==='orders'?'act':''}" onclick="TAB='orders';render()">Orders${nAv&&on?`<span class="badge">${nAv}</span>`:''}</button>
+        <button class="${TAB==='earn'?'act':''}" onclick="TAB='earn';loadMe().then(render)">Earnings</button></div>
+      ${body}
+    </div>`;
+}
+async function toggleDuty(){
+  const nd = ME.duty === 'ON' ? 'OFF' : 'ON';
+  if(nd === 'OFF' && (JOBS.mine||[]).length && !confirm('You still have a delivery in progress. Go off duty anyway?')) return;
+  const r = await api({get:'riderSetMyDuty', rk:RK, duty:nd});
+  if(r && r.ok){ ME.duty = r.duty; toast(r.duty==='ON' ? 'You are ON duty' : 'You are OFF duty'); render(); loadJobs(); }
+  else toast('Could not update. Please try again.');
+}
+async function act(what, oid, ask){
+  if(ask && !confirm(ask)) return;
+  const r = await api({get:what, rk:RK, orderId:oid});
+  const msgs = {riderAccept:'Order accepted! Please go to the restaurant to pick it up.', riderPicked:'Great — now deliver it to the customer.', riderDone:'Delivered! Your earning has been added. 🎉'};
+  const errs = {taken:'Sorry, another rider already accepted this order.', offduty:'Please go ON duty first.', notavailable:'This order is no longer available.'};
+  toast(r && r.ok ? msgs[what] : (errs[r && r.error] || 'Something went wrong. Please try again.'), 3200);
+  await loadJobs();
+  if(what === 'riderDone') loadMe();
+}
+
+/* ---------- Start ---------- */
+(function(){
+  const q = new URLSearchParams(location.search);
+  if(q.get('invite')) return showRegister(q.get('invite'));
+  if(q.get('rk')){ ls.set('bnw_rk', q.get('rk')); history.replaceState(null, '', location.pathname); }
+  RK = ls.get('bnw_rk');
+  if(!RK) return noKey();
+  startRider();
+})();
+</script>
+</body>
+</html>
