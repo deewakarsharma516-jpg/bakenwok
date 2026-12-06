@@ -5871,7 +5871,7 @@ function showInstallBtn(){
   const b = document.createElement('button');
   b.id = 'bnwInstallBtn';
   b.innerHTML = IS_ADMIN_APP ? '📲 Install Admin App' : '📲 Install the App';
-  b.style.cssText = 'position:fixed;bottom:86px;left:12px;z-index:9000;background:linear-gradient(135deg,#0b7a5e,#0a5c47);color:#fff;border:none;border-radius:30px;padding:12px 18px;font-weight:800;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:inherit;';
+  b.style.cssText = 'position:fixed;bottom:86px;left:12px;z-index:100001;background:linear-gradient(135deg,#0b7a5e,#0a5c47);color:#fff;border:none;border-radius:30px;padding:12px 18px;font-weight:800;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:inherit;';
   b.onclick = installApp;
   document.body.appendChild(b);
 }
@@ -5918,8 +5918,11 @@ setInterval(()=>{
 if('serviceWorker' in navigator){
   window.addEventListener('load', async ()=>{
     try{
-      return;   // admin app: service worker nahi (hamesha taaza)
-      const reg = await navigator.serviceWorker.register('sw.js', {updateViaCache:'none'});
+      // admin app: apna alag service worker, sirf /bnw/ scope (customer app se alag install hota hai)
+      const old = await navigator.serviceWorker.getRegistrations();
+      for(const r of old){ if(!r.scope.endsWith('/bnw/')) { /* root wala customer SW admin ko control na kare */ } }
+      const reg = await navigator.serviceWorker.register('/bnw/sw.js', {scope:'/bnw/', updateViaCache:'none'});
+      return;
       // Har 3 minute me + wapas app kholne par naya version check karo
       setInterval(()=>reg.update().catch(()=>{}), 180000);
       document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) reg.update().catch(()=>{}); });

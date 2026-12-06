@@ -6,7 +6,7 @@
    Naya version aate hi purana cache khud saaf + turant activate
    ============================================================ */
 
-const CACHE = "bnw-v4";   // <-- har bade update par yeh number badha dena (v3, v4...)
+const CACHE = "bnw-v5";   // <-- har bade update par yeh number badha dena (v3, v4...)
 
 self.addEventListener("install", (e) => {
   // Naya SW aate hi turant taiyaar — purane ka wait nahi
@@ -28,6 +28,9 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
+  // Admin (/bnw) aur Rider (/rider) alag apps hain — unhe customer SW na chhede
+  const p = new URL(req.url).pathname;
+  if (p.startsWith("/bnw") || p.startsWith("/rider")) return;
 
   // Page/app khud (index.html) → NETWORK FIRST (hamesha fresh)
   if (req.mode === "navigate" || req.destination === "document") {
