@@ -987,8 +987,6 @@
   <footer class="site-footer">
     <div class="foot-brand">Bake 'N' Wok</div>
     <div class="foot-tag" data-i18n="foot_tag">Where Sweetness Meets Spice · 100% Pure Veg</div>
-    <button class="join-rider-foot" onclick="openPage('joinrider')">🤝 <span data-i18n="join_rider">Become a Delivery Partner</span></button>
-    <button class="join-rider-foot" style="margin-top:8px;" onclick="openRiderLogin()">🛵 Rider Login (Duty ON/OFF)</button>
     <div class="foot-links">
       <a onclick="closePage()" data-i18n="foot_home">Home</a>
       <a onclick="openPage('about')" data-i18n="foot_about">About Us</a>
@@ -1008,10 +1006,9 @@
       📞 <a href="tel:9076769441">9076769441</a> &nbsp;·&nbsp;
       💬 <a href="https://wa.me/919076769441" target="_blank">WhatsApp</a>
     </div>
-    <div class="foot-contact" style="margin-top:4px;">🕐 Roz khula: 11:00 AM – 10:30 PM</div>
+    <div class="foot-contact" style="margin-top:4px;">🕐 Open daily: 11:00 AM – 10:30 PM</div>
     <div class="foot-contact" id="fssaiLine" style="display:none;">🛡️ FSSAI Lic. No.: <span id="fssaiNo"></span></div>
     <div class="foot-copy">© <span id="footYear"></span> Bake 'N' Wok. <span data-i18n="foot_rights">All rights reserved.</span></div>
-    <div class="foot-admin"><a onclick="openAdminLogin()">Restaurant Admin Login</a></div>
   </footer>
 </div>
 
@@ -1234,7 +1231,7 @@
 <!-- ================= ADMIN LOGIN ================= -->
 <div class="overlay notranslate" id="adminLoginOverlay">
   <div class="sheet">
-    <h2>Admin Login <button class="close" onclick="closeSheet('adminLoginOverlay')">×</button></h2>
+    <h2>Admin Login <button class="close" id="adminLoginClose" onclick="closeSheet('adminLoginOverlay')">×</button></h2>
 
     <div id="passBox">
       <label>Admin Password</label>
@@ -1382,9 +1379,11 @@
         </div>
       </div>
       <div class="admin-card">
-        <label>🛵 Riders Duty (aaj kaun ON hai)</label>
+        <label>🛵 Delivery Partners (Riders)</label>
+        <button class="btn" style="width:100%;margin-bottom:8px;" onclick="openPage('joinrider')">➕ Naya Delivery Partner register karein</button>
         <div id="ridersDutyList"></div>
         <button class="small-btn" style="margin-top:6px;padding:8px 12px;background:var(--maroon);color:#fff;border-radius:10px;" onclick="renderRidersDuty()">🔄 Refresh</button>
+        <p style="font-size:11px;color:#8a7a63;margin-top:6px;">Documents (Aadhaar, DL, photo) aapke Google Drive ke private folder "Bake N Wok - Rider Documents (Private)" me save hote hain — sirf aapke Google account se khulte hain.</p>
       </div>
       <div class="admin-card">
         <label>💰 Payments — UPI/UTR Check</label>
@@ -1497,6 +1496,7 @@
 </div>
 
 <script>
+const IS_ADMIN_APP = (window.BNW_MODE === 'admin');   // admin app alag link par; customer app me admin/rider kuch nahi
 /* ============================================================
    CONFIG — EDIT THESE BEFORE GOING LIVE
    ============================================================ */
@@ -1787,6 +1787,7 @@ async function runSystemCheck(){
 /* ---------- Rider Login: duty ON/OFF (phone + PIN) ---------- */
 let _riderSession = null;
 function openRiderLogin(){
+  return;   // rider login band — duty admin app se
   document.getElementById('riderLoginOverlay').classList.add('show');
   document.getElementById('riderLoginBody').style.display = '';
   document.getElementById('riderDutyBody').style.display = 'none';
@@ -1856,19 +1857,47 @@ async function riderForgotPin(){
 }
 
 /* ---------- Admin: Riders duty list ---------- */
+let _ridersCache = [];
 async function renderRidersDuty(){
   const el = document.getElementById('ridersDutyList');
   if(!el) return;
   try{
     const r = await jsonpGet({get:'ridersDuty', token: adminToken()});
-    if(!r || !r.ok || !r.riders || !r.riders.length){ el.innerHTML='<p style="color:#8a7a63;font-size:12px;">Abhi koi rider registered nahi.</p>'; return; }
-    const onCount = r.riders.filter(x=>x.duty!=='OFF').length;
-    el.innerHTML = (onCount===0 ? '<p style="color:#c0392b;font-weight:800;">⚠️ Aaj koi rider ON nahi — Delivery OFF kar dein!</p>' : '') +
-      r.riders.map(x=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #eadfc8;font-size:13px;">
-        <span>${x.name} <span style="color:#8a7a63;">(${x.phone})</span></span>
-        <b style="color:${x.duty==='OFF'?'#c0392b':'#0b7a5e'};">${x.duty==='OFF'?'🔴 OFF':'🟢 ON'}</b>
-      </div>`).join('');
+    if(!r || !r.ok || !r.riders || !r.riders.length){ el.innerHTML='<p style="color:#8a7a63;font-size:12px;">Abhi koi delivery partner registered nahi.</p>'; return; }
+    _ridersCache = r.riders;
+    const approved = r.riders.filter(x=>x.status==='Approved');
+    const onCount = approved.filter(x=>x.duty!=='OFF').length;
+    const DOCN = {photo:'Photo',aadhaar:'Aadhaar',aadhaarBack:'Aadhaar (back)',pan:'PAN',dl:'DL',dlBack:'DL (back)',rc:'RC',insurance:'Insurance',puc:'PUC'};
+    el.innerHTML = (approved.length && onCount===0 ? '<p style="color:#c0392b;font-weight:800;">⚠️ Aaj koi rider ON nahi — Delivery OFF kar dein!</p>' : '') +
+      r.riders.map((x,k)=>{
+        const ok = x.status==='Approved';
+        const docs = Object.keys(DOCN).filter(d=>x.docs && safeUrl(x.docs[d])).map(d=>`<a href="${esc(safeUrl(x.docs[d]))}" target="_blank" style="margin-right:8px;">📄 ${DOCN[d]}</a>`).join('');
+        return `<div style="padding:8px 0;border-bottom:1px dashed #eadfc8;font-size:13px;">
+          <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+            <span><b>${esc(x.name)}</b> <span style="color:#8a7a63;">(${esc(x.phone)})</span><br><span style="font-size:11.5px;color:#8a7a63;">${esc(x.bike||'')} ${esc(x.vehicleNo||'')} · ${esc(x.city||'')}</span></span>
+            <span style="text-align:right;">
+              <span style="font-size:11px;font-weight:800;color:${ok?'#0b7a5e':(x.status==='Rejected'?'#c0392b':'#d97706')};">${ok?'✅ Approved':esc(x.status)}</span><br>
+              ${ok ? `<button class="small-btn" style="margin-top:4px;padding:5px 10px;border-radius:8px;color:#fff;background:${x.duty==='OFF'?'#c0392b':'#0b7a5e'};" onclick="riderAdminSet(${k},{duty:'${x.duty==='OFF'?'ON':'OFF'}'})">${x.duty==='OFF'?'🔴 OFF':'🟢 ON'}</button>` : ''}
+            </span>
+          </div>
+          <div style="font-size:12px;margin-top:4px;">${docs || '<span style="color:#8a7a63;">Koi document nahi</span>'}</div>
+          <div style="margin-top:5px;display:flex;gap:6px;">
+            ${!ok ? `<button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#0b7a5e;color:#fff;" onclick="riderAdminSet(${k},{status:'Approved'})">✅ Approve</button>` : ''}
+            ${x.status!=='Rejected' ? `<button class="small-btn" style="padding:5px 10px;border-radius:8px;background:#eee;" onclick="riderAdminSet(${k},{status:'Rejected'})">✖ Reject</button>` : ''}
+            <a class="small-btn" style="padding:5px 10px;border-radius:8px;background:#e7f6ec;text-decoration:none;color:#0b7a5e;" href="tel:${esc(x.phone)}">📞 Call</a>
+          </div>
+        </div>`;
+      }).join('');
   }catch(e){ el.innerHTML='<p style="color:#8a7a63;font-size:12px;">Load nahi hua.</p>'; }
+}
+async function riderAdminSet(k, ch){
+  const x = _ridersCache[k]; if(!x) return;
+  if(ch.status==='Rejected' && !confirm(x.name+' ko Reject karein?')) return;
+  try{
+    const r = await jsonpGet(Object.assign({action:'riderSetDuty', token: adminToken(), phone: String(x.phone)}, ch));
+    if(!r || !r.ok) alert('Save nahi hua — dobara try karein.');
+  }catch(e){ alert('Net problem — dobara try karein.'); }
+  renderRidersDuty();
 }
 
 /* ---------- Hero par products chalte rehte hain (auto-rotating showcase) ---------- */
@@ -2303,11 +2332,15 @@ async function uploadRiderDoc(input, field){
   const status = document.getElementById('st_'+field);
   status.textContent = '⏳ Uploading…'; status.style.color = '#8a7a63';
   try{
-    const b64 = await _compressImage(file, 1000);
-    const data = await imgUpload(b64);
-    if(data && data.success && data.data && data.data.url){
-      riderDocs[field] = data.data.url;
-      status.innerHTML = '✅ Uploaded <a href="'+data.data.url+'" target="_blank">(view)</a>';
+    const b64 = await _compressImage(file, 1400);
+    const ph = (document.getElementById('rd_phone').value||'').replace(/\D/g,'');
+    const res = await fetch(SHEET_URL, {method:'POST', credentials:'omit', redirect:'follow',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify({action:'uploadDoc', image:b64, field, phone:ph, token: adminToken()})});
+    const data = await res.json();
+    if(data && data.ok && data.url){
+      riderDocs[field] = data.url;
+      status.innerHTML = '✅ Saved <a href="'+esc(data.url)+'" target="_blank">(view)</a>';
       status.style.color = '#1f6b5e';
     } else { throw new Error('failed'); }
   }catch(err){
@@ -2336,9 +2369,9 @@ function submitRiderForm(){
   for(const k in need){ if(!riderDocs[k]){ msg.textContent = '❌ '+need[k]+' upload karein.'; msg.style.color='#c0392b'; return; } }
   if(!agree){ msg.textContent = '❌ Please tick the declaration.'; msg.style.color='#c0392b'; return; }
 
-  msg.textContent = '⏳ Sending…'; msg.style.color='#8a7a63';
+  msg.textContent = '⏳ Saving…'; msg.style.color='#8a7a63';
   sheetPost({
-    action:'riderRegister',
+    action:'riderRegister', token: adminToken(),
     time: new Date().toLocaleString(),
     name, phone, dob, city, address: addr,
     bike, vehicleNo: vnum,
@@ -2346,10 +2379,11 @@ function submitRiderForm(){
     photo: riderDocs.photo||'', aadhaar: riderDocs.aadhaar||'', aadhaarBack: riderDocs.aadhaarBack||'',
     pan: riderDocs.pan||'', dl: riderDocs.dl||'', dlBack: riderDocs.dlBack||'',
     rc: riderDocs.rc||'', insurance: riderDocs.insurance||'', puc: riderDocs.puc||'',
-    status:'Pending Approval'
+    status:'Approved'
   });
   setTimeout(()=>{
-    msg.textContent = '✅ Registration received! We will verify your documents and contact you. 🙏';
+    msg.textContent = '✅ Delivery partner save ho gaya (Approved). Riders list me dikh raha hai.';
+    try{ renderRidersDuty(); }catch(e){}
     msg.style.color = '#1f6b5e';
     // form clear
     ['rd_name','rd_phone','rd_dob','rd_addr','rd_city','rd_bike','rd_vnum','rd_bankname','rd_acc','rd_ifsc'].forEach(i=>document.getElementById(i).value='');
@@ -2486,7 +2520,7 @@ function custKey(){
     return k;
   }catch(e){ return ''; }
 }
-function adminToken(){ try{ return localStorage.getItem('bnw_admin_token') || ''; }catch(e){ return ''; } }
+function adminToken(){ if(!IS_ADMIN_APP) return ''; try{ return localStorage.getItem('bnw_admin_token') || ''; }catch(e){ return ''; } }
 function setAdminToken(t){ try{ if(t) localStorage.setItem('bnw_admin_token', t); else localStorage.removeItem('bnw_admin_token'); localStorage.removeItem('bnw_admin_session'); }catch(e){} }
 let _lastOrderId = 0;
 function newOrderId(){
@@ -3746,6 +3780,7 @@ async function authCall(params){
 function adminMsg(t,c){ const el=document.getElementById('adminMsg'); if(el){ el.textContent=t; el.style.color=c||'#8a7a63'; } }
 
 function openAdminLogin(){
+  if(!IS_ADMIN_APP) return;
   document.getElementById('adminLoginOverlay').classList.add('show');
   document.getElementById('otpBox').style.display='none';
   document.getElementById('passBox').style.display='block';
@@ -3840,9 +3875,19 @@ function openAdminPanel(){
 async function restoreAdminSession(){
   if(!SHEET_URL) return;
   try{ localStorage.removeItem('bnw_admin_session'); }catch(e){}   // purana (password-hash) tareeka band
-  if(!adminToken()) return;
+  if(!IS_ADMIN_APP) return;
+  if(!adminToken()){ openAdminLogin(); return; }
   try{ const r=await jsonpGet({action:'checkSession', token: adminToken()}); if(r && r.ok) openAdminPanel();
-    else if(r && r.error==='unauthorized') setAdminToken(''); }catch(e){}
+    else { if(r && r.error==='unauthorized') setAdminToken(''); openAdminLogin(); } }catch(e){ openAdminLogin(); }
+}
+// Admin app: customer wali screen kabhi nahi
+if(IS_ADMIN_APP){
+  document.body.classList.add('admin-app');
+  try{ document.getElementById('storeScreen').style.display = 'none'; }catch(e){}
+  const st = document.createElement('style');
+  st.textContent = 'body.admin-app #storeScreen,body.admin-app .zara-fab,body.admin-app #langFab,body.admin-app #adminLoginClose,body.admin-app .zara-nudge{display:none !important}' +
+    'body.admin-app #adminLoginOverlay .sheet{margin-top:10vh}';
+  document.head.appendChild(st);
 }
 async function changeAdminPassword(){
   const cur=document.getElementById('cpOld').value, np1=document.getElementById('cpNew1').value, np2=document.getElementById('cpNew2').value;
@@ -3862,6 +3907,7 @@ function logoutAdmin(){
   setAdminToken('');
   document.getElementById('adminScreen').style.display = 'none';
   window._adminOpen = false;
+  if(IS_ADMIN_APP){ document.getElementById('adminPass').value=''; openAdminLogin(); return; }
   document.getElementById('storeScreen').style.display = 'block';
 }
 function showAdminTab(tab){
@@ -4413,6 +4459,7 @@ CONFIG.welcomeTitle = localStorage.getItem('bnw_welcomeTitle') || "Welcome to Ba
 CONFIG.welcomeText = localStorage.getItem('bnw_welcomeText') || "Get ₹50 OFF your first order (on orders of ₹199+)";
 CONFIG.welcomeCoupon = localStorage.getItem('bnw_welcomeCoupon') || "WELCOME50";
 function maybeShowWelcome(){
+  if(IS_ADMIN_APP) return;
   try{
     if(!CONFIG.welcomeOn) return;
     if(localStorage.getItem('bnw_seen')) return;
@@ -5341,7 +5388,7 @@ const PAGES = {
       <p style="text-align:center;" class="muted">UPI ID: <b>${CONFIG.upiId}</b><br>Payment ke baad screenshot <a href="https://wa.me/${PAGE_INFO.whatsapp}" target="_blank">WhatsApp</a> par bhej dein.</p>`
   },
   joinrider: {
-    title: { en: "Become a Delivery Partner", hi: "डिलीवरी पार्टनर बनें" },
+    title: { en: "Register Delivery Partner", hi: "Register Delivery Partner" },
     en: riderFormHTML(),
     hi: riderFormHTML()
   }
@@ -5357,7 +5404,7 @@ function docRow(field, label, required){
 }
 function riderFormHTML(){
   return `
-  <p>Join Bake 'N' Wok and work on your own schedule — just like on Rapido or Porter. 🛵 Fill in the form below and we'll contact you after checking your documents.</p>
+  <p>Naye delivery partner ki details bharein aur documents ki photo lein. Sab kuch aapki Sheet (Riders tab) aur private Google Drive folder me save hoga.</p>
 
   <h3>Your details</h3>
   <input id="rd_name" class="rd-in" placeholder="Full name*">
@@ -5389,12 +5436,12 @@ function riderFormHTML(){
 
   <label class="rd-check">
     <input type="checkbox" id="rd_agree">
-    <span>I am 18 or older, the details and documents I have provided are correct, and I will follow traffic rules and deliver safely.</span>
+    <span>Maine documents check kar liye hain — partner 18+ hai aur details sahi hain.</span>
   </label>
 
-  <button class="btn" style="margin-top:8px" onclick="submitRiderForm()">✅ Register</button>
+  <button class="btn" style="margin-top:8px" onclick="submitRiderForm()">✅ Save Partner</button>
   <p id="riderMsg" style="font-size:13.5px;text-align:center;margin-top:10px;min-height:18px;"></p>
-  <p class="muted" style="margin-top:6px;">Questions? WhatsApp: <a href="https://wa.me/${PAGE_INFO.whatsapp}" target="_blank">${PAGE_INFO.phone}</a></p>`;
+`;
 }
 
 function renderPage(){
@@ -5411,6 +5458,7 @@ function renderPage(){
 }
 function setPageLang(l){ pageLang = l; renderPage(); }
 function openPage(key){
+  if(key === 'joinrider' && !IS_ADMIN_APP) return;
   currentPageKey = key;
   renderPage();
   document.getElementById('pageOverlay').classList.add('show');
