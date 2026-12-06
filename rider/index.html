@@ -330,15 +330,26 @@ async function act(what, oid, ask){
 }
 
 /* ---------- Install the app (phone home screen) ---------- */
+// Google app / WhatsApp / Instagram jaise andar-wale browser me install nahi hota — Chrome me kholo
+function bnwInApp(){ return /GSA\/|FBAN|FBAV|Instagram|Line\/|; wv\)|WhatsApp/i.test(navigator.userAgent); }
+function bnwOpenInChrome(){
+  if(/android/i.test(navigator.userAgent)){
+    location.href = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end';
+  } else {
+    alert("To install, open this page in Safari: tap the ⋯ / share menu and choose 'Open in Safari', then 'Add to Home Screen'.");
+  }
+}
+
 let instEvt = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; showInstall(); });
 window.addEventListener('appinstalled', () => { const b = document.getElementById('instBtn'); if(b) b.remove(); });
 function showInstall(){
   if(isStandalone() || document.getElementById('instBtn')) return;
-  const b = document.createElement('button'); b.id = 'instBtn'; b.textContent = '📲 Install the Rider app';
+  const b = document.createElement('button'); b.id = 'instBtn'; b.textContent = bnwInApp() ? '📲 Open in Chrome to install' : '📲 Install the Rider app';
   b.style.cssText = 'position:fixed;right:14px;bottom:18px;z-index:100001;background:#1f2a27;color:#fff;border:none;border-radius:999px;padding:12px 18px;font:700 14px Poppins,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer';
   b.onclick = async () => {
+    if(bnwInApp()){ bnwOpenInChrome(); return; }
     if(instEvt){ instEvt.prompt(); const r = await instEvt.userChoice.catch(()=>null); if(r && r.outcome === 'accepted') b.remove(); instEvt = null; return; }
     alert(/iphone|ipad|ipod/i.test(navigator.userAgent)
       ? "To install on iPhone:\n\n1. Tap the Share button (⬆️) at the bottom\n2. Choose 'Add to Home Screen'\n3. Tap 'Add'"
