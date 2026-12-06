@@ -5870,7 +5870,7 @@ function showInstallBtn(){
   if(isAppInstalled() || document.getElementById('bnwInstallBtn')) return;
   const b = document.createElement('button');
   b.id = 'bnwInstallBtn';
-  b.innerHTML = '📲 Install the App';
+  b.innerHTML = IS_ADMIN_APP ? '📲 Install Admin App' : '📲 Install the App';
   b.style.cssText = 'position:fixed;bottom:86px;left:12px;z-index:9000;background:linear-gradient(135deg,#0b7a5e,#0a5c47);color:#fff;border:none;border-radius:30px;padding:12px 18px;font-weight:800;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:inherit;';
   b.onclick = installApp;
   document.body.appendChild(b);
@@ -5896,7 +5896,7 @@ async function installApp(){
 window.addEventListener('load', ()=>{
   setTimeout(()=>{
     const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    if(isIOS && !isAppInstalled()) showInstallBtn();
+    if(/android|iphone|ipad|ipod/i.test(navigator.userAgent) && !isAppInstalled()) showInstallBtn();   // Android par bhi (agar Chrome ne khud prompt nahi diya)
   }, 3000);
 });
 // Install ho jaane par button hata do
